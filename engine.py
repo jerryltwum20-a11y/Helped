@@ -45,9 +45,11 @@ def plan(product, folder):
         return Plan.model_validate_json(cached.read_text())
     import anthropic
 
-    resp = anthropic.Anthropic().messages.parse(
+    resp = anthropic.Anthropic().beta.messages.parse(
         model="claude-opus-5-5",
         max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",  # on a refusal, the API retries on a fallback model in the same call
         output_format=Plan,
         messages=[{"role": "user", "content": (
             "You write TikTok Shop affiliate photo carousels that sell.\n"
@@ -117,7 +119,13 @@ def build(product):
             slide = overlay(slide, p.hook)
         slide.save(folder / f"slide_{i}.jpg", quality=92)
     tags = " ".join("#" + t.lstrip("#") for t in p.hashtags)
-    (folder / "caption.txt").write_text(f"{p.caption}\n\n{tags}\n\nProduct: {product.get('product_url', '')}\n")
+    (folder / "caption.txt").write_text(f"{p.caption}\n\n{tags}\n")
+    (folder / "checklist.txt").write_text(
+        "Before posting in TikTok Studio:\n"
+        "[ ] Turn ON 'AI-generated content' (More options) - required for realistic AI images\n"
+        f"[ ] Attach the product from your Shop showcase: {product.get('product_url', '')}\n"
+        "[ ] Post as a photo carousel, not a video\n"
+    )
     print(f"ready: {folder}")
 
 
