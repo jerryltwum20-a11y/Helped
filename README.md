@@ -1,28 +1,41 @@
-# Helped: TikTok Shop content engine
+# Helped: TikTok Shop AI ad engine
 
-The idea comes from a creator video: don't have an AI make every post in chat. That burns a lot of usage. Have it build a small engine once. Code does the repetitive work. AI is used only where you need judgment (the hook, the caption, the image prompts) and for the images themselves.
+Automated TikTok Shop affiliate carousels, with no need to handle the product. AI is used only where you need judgment: one Claude call per product writes the hook, caption and image prompts, and an image model makes the photos. Everything else is plain Python and cached on disk, so re-runs cost nothing.
 
 ```
-products.csv ──rank──▶ top N ──Claude (1 call)──▶ hook + caption + 4 image prompts
-                                   │
-                          OpenAI images (cached) ──▶ crop 9:16 + hook text ──▶ out/<product>/
+data/products.csv ─rank─▶ new products ─Claude─▶ plan ─OpenAI images (from seller photo)─▶ 9:16 slides + hook
+                                                                                          │
+                                         queue/2026-12-02_1800_<product>/  ◀──────────────┘
 ```
 
-Each product ends up in its own folder, `out/<product>/`, with `slide_1..4.jpg` and `caption.txt`, ready to post as a photo carousel. A slideshow rendered as a video isn't allowed on TikTok.
+## Folders
 
-## Setup
+| Folder | What's in it |
+|---|---|
+| `data/products.csv` | Your product list: what to sell |
+| `out/<product>/` | Work cache: `plan.json` and raw images. Delete a file to redo that step. |
+| `queue/<YYYY-MM-DD_HHMM>_<product>/` | Finished post: `slide_1..4.jpg`, `caption.txt`, `checklist.txt`. The folder name is when to post it. |
+| `posted/` | Move a queue folder here once it's live, so it's never made again |
+
+## Daily run
 
 ```
 pip install anthropic openai pillow pydantic pytest
 export ANTHROPIC_API_KEY=...  OPENAI_API_KEY=...
-python engine.py products.csv --top 3
+python engine.py --count 3      # queue 3 new posts into the next free slots (12:00, 18:00, 21:00)
 ```
 
-## Workflow
+## products.csv
 
-1. **Research.** Export this week's best-selling products for your country from a TikTok Shop analytics site (Kalodata, FastMoss, EchoTik). Save them as `products.csv` with the columns from `products.example.csv`. `commission_rate` is a fraction, so 15% is `0.15`.
-2. **Product photo (optional).** Add a real product photo path in the `image` column. Images are then edited from that photo, so the product looks right. Otherwise they're generated from text alone.
-3. **Run.** Products are ranked by `units_sold × price × commission_rate`. Every step is cached: re-running skips work that's already done. To redo a step, delete `plan.json` or a `raw/N.png`.
-4. **Post.** Upload the slides in TikTok Studio, attach the product from the Shop showcase so you earn commission, and schedule the post. Turn on TikTok's **AI-generated content** label: it's required for realistic AI images.
+`name, price, commission_rate, units_sold, product_url, image`
+
+- Get the rows from TikTok Shop's Affiliate Center product marketplace, or Kalodata/FastMoss. `commission_rate` is a fraction, so 15% is `0.15`.
+- `image` is the seller's listing photo URL, or a local path. The AI images are edited from it, so the ad shows the real product. Leave it empty and the images are generated from text alone, which is less accurate.
+
+Products are ranked by `units_sold × price × commission_rate`. A product already in `queue/` or `posted/` is skipped.
+
+## Posting (manual for now)
+
+For each queue folder, in TikTok Studio: upload the slides as a photo post, attach the product from your showcase, turn **AI-generated content** ON, and schedule it for the time in the folder name. Then move the folder to `posted/`.
 
 Tests: `python -m pytest`

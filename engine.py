@@ -1,16 +1,19 @@
-"""TikTok Shop content engine: products.csv -> ready-to-post photo carousels.
+"""TikTok Shop content engine: data/products.csv -> scheduled, ready-to-post carousels.
 
 AI is used only where judgment is needed (one Claude call per product to write the
 hook, caption and image prompts, plus the image model). Everything else is plain
 Python, and every step is cached on disk, so re-runs cost nothing.
 
-    python engine.py products.csv --top 3
+    python engine.py --count 3
 """
 import argparse
 import base64
 import csv
 import json
 import re
+import shutil
+import urllib.request
+from datetime import datetime, time, timedelta
 import textwrap
 from pathlib import Path
 
@@ -18,7 +21,10 @@ from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 
 W, H = 1080, 1920  # TikTok 9:16
-OUT = Path("out")
+OUT = Path("out")        # work cache per product (plan, raw images)
+QUEUE = Path("queue")    # finished posts, folder name = scheduled time
+POSTED = Path("posted")  # move a queue folder here once it is live
+SLOTS = (12, 18, 21)     # posting hours, local time
 
 
 class Plan(BaseModel):
@@ -33,6 +39,15 @@ def rank(rows, top):
     def score(r):
         return float(r["units_sold"]) * float(r["price"]) * float(r["commission_rate"])
     return sorted(rows, key=score, reverse=True)[:top]
+
+
+def next_slots(taken, now, n):
+    """The next n posting times after now that are not already taken."""
+    found, day = [], now.date()
+    while len(found) < n:
+        found += [t for h in SLOTS if (t := datetime.combine(day, time(h))) > now and t not in taken]
+        day += timedelta(days=1)
+    return found[:n]
 
 
 def slug(name):
@@ -76,8 +91,10 @@ def render(prompt, reference, dest):
     from openai import OpenAI
 
     client = OpenAI()
+    if reference:  # keep the real product's look by editing from the seller's photo
+        prompt = "Show the exact product from the reference image, unchanged. " + prompt
     kw = dict(model="gpt-image-1", prompt=prompt, size="1024x1536")
-    if reference:  # keep the real product's look by editing from its photo
+    if reference:
         with open(reference, "rb") as f:
             result = client.images.edit(image=[f], **kw)
     else:
@@ -111,9 +128,15 @@ def build(product):
     raw = folder / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     p = plan(product, folder)
+    reference = product.get("image") or None
+    if reference and reference.startswith("http"):  # seller's listing photo
+        local = raw / "product.jpg"
+        if not local.exists():
+            urllib.request.urlretrieve(reference, local)
+        reference = local
     for i, prompt in enumerate(p.slides, 1):
         src = raw / f"{i}.png"
-        render(prompt, product.get("image") or None, src)
+        render(prompt, reference, src)
         slide = fit(Image.open(src).convert("RGB"))
         if i == 1:
             slide = overlay(slide, p.hook)
@@ -126,17 +149,25 @@ def build(product):
         f"[ ] Attach the product from your Shop showcase: {product.get('product_url', '')}\n"
         "[ ] Post as a photo carousel, not a video\n"
     )
-    print(f"ready: {folder}")
+    return folder
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("csv")
-    ap.add_argument("--top", type=int, default=3)
+    ap.add_argument("csv", nargs="?", default="data/products.csv")
+    ap.add_argument("--count", type=int, default=3, help="new posts to queue this run")
     args = ap.parse_args()
+    QUEUE.mkdir(exist_ok=True)
+    POSTED.mkdir(exist_ok=True)
+    existing = list(QUEUE.iterdir()) + list(POSTED.iterdir())
+    done = {d.name.split("_", 2)[2] for d in existing}
+    taken = {datetime.strptime(d.name[:15], "%Y-%m-%d_%H%M") for d in existing}
     with open(args.csv, newline="") as f:
-        for product in rank(list(csv.DictReader(f)), args.top):
-            build(product)
+        fresh = [r for r in rank(list(csv.DictReader(f)), 10**6) if slug(r["name"]) not in done]
+    for product, at in zip(fresh[:args.count], next_slots(taken, datetime.now(), args.count)):
+        dest = QUEUE / f"{at:%Y-%m-%d_%H%M}_{slug(product['name'])}"
+        shutil.copytree(build(product), dest, ignore=shutil.ignore_patterns("raw", "plan.json"))
+        print(f"queued for {at:%a %d %b %H:%M}: {dest}")
 
 
 if __name__ == "__main__":
