@@ -30,3 +30,14 @@ export async function krakenBars(pair: string, tf: keyof typeof KR): Promise<Bar
 }
 /** Drop the in-progress bar for venues that return it. */
 export const closedOnly = (b: Bar[], tfMs: number, now = Date.now()) => b.filter(x => x.t + tfMs <= now);
+
+import { OrderBook } from "../market/orderbook.ts";
+/** Public REST L2 snapshot (aggregated, top ~50/side). No timestamp from provider: quote time = local fetch completion; documented limitation. */
+export async function coinbaseBook(product: string): Promise<OrderBook | null> {
+  try {
+    const d = await j(`https://api.exchange.coinbase.com/products/${product}/book?level=2`);
+    const map = (r: any[][]) => r.map(x => ({ price: String(x[0]), size: String(x[1]) }));
+    const b = new OrderBook("coinbase", product); b.applySnapshot(Number(d.sequence), map(d.bids), map(d.asks), Date.now());
+    return b.state === "live" ? b : null;
+  } catch { return null; }
+}
