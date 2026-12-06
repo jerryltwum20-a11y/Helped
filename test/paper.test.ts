@@ -88,7 +88,7 @@ test("journal replay reproduces identical state; illegal transition throws; poli
   const r = PaperEngine.recover(POLICY, e.journal);
   assert.equal(r.acct.cash.toString(), e.acct.cash.toString()); assert.equal(r.position("BTC").toString(), e.position("BTC").toString());
   assert.deepEqual([...r.orders.values()].map(o => [o.clientOrderId, o.state, o.filled]), [...e.orders.values()].map(o => [o.clientOrderId, o.state, o.filled]));
-  assert.equal(r.lastOrderAt, e.lastOrderAt);
+  assert.deepEqual([...r.lastOrderAt], [...e.lastOrderAt]);
   assert.throws(() => PaperEngine.recover(POLICY, [...e.journal, { k: "state", id: "a", to: "acked" }]), /illegal transition/);
   assert.throws(() => e.updatePolicy({ ...POLICY, version: 2 }, false), /unauthorized/); assert.throws(() => e.updatePolicy({ ...POLICY, version: 1 }, true), /increase/);
   e.updatePolicy({ ...POLICY, version: 2 }, true);
@@ -99,4 +99,11 @@ test("cooldown throttles new/increasing exposure but never blocks an exit that r
   rejects(intent("inc", "buy", "1"), base({ lastOrderAt: NOW - 1, positionSize: D("1") }), /cooldown/, pol);
   assert.ok(riskCheck(pol, intent("exit", "sell", "1"), base({ lastOrderAt: NOW - 1, positionSize: D("1") })).approved);
   rejects(intent("flip", "sell", "3"), base({ lastOrderAt: NOW - 1, positionSize: D("1") }), /cooldown/, pol); // flip increases |pos| from 1 to 2
+});
+
+test("cooldown is per instrument: trading BTC does not block ETH", () => {
+  const pol = { ...POLICY, cooldownMs: 10_000 }, e = new PaperEngine(pol, "10000", 0);
+  e.submit(intent("b", "buy", "1"), mkBook(), NOW);
+  const eth = e.submit(intent("e", "buy", "1", { instrumentId: "ETH" }), mkBook(), NOW); assert.equal(eth.state, "filled");
+  assert.equal(e.submit(intent("b2", "buy", "1", { createdAt: NOW + 1 }), mkBook("99", "101", NOW + 1), NOW + 1).state, "rejected"); // same instrument still throttled
 });

@@ -21,7 +21,7 @@ export class PaperEngine {
   readonly orders = new Map<string, Order>();
   readonly positions = new Map<string, Pos>();
   acct: Account;
-  killSwitch = false; lastOrderAt: number | null = null;
+  killSwitch = false; readonly lastOrderAt = new Map<string, number>(); // cooldown is per instrument
   readonly journal: JournalEntry[] = [];
   readonly mode = "paper" as const; // no live adapter exists; there is no code path that routes elsewhere
   constructor(private policy: RiskPolicy, startCash = "10000", private feeBps = 10, private latencyMs = 150, journal: JournalEntry[] = []) {
@@ -44,7 +44,7 @@ export class PaperEngine {
       now, quote: bb && ba ? { bid: bb.price.toString(), ask: ba.price.toString(), at: book.lastEventTime, bookValid: book.state === "live" } : null,
       positionSize: pos ? pos.size : Decimal.zero, portfolioNotional: this.portfolioNotional(mark ? new Map([[intent.instrumentId, mark]]) : new Map()),
       openOrders: [...this.orders.values()].filter(o => o.state === "acked" || o.state === "partial").length,
-      dailyPnl, lastOrderAt: this.lastOrderAt, killSwitch: this.killSwitch, seenClientIds: new Set(this.orders.keys()),
+      dailyPnl, lastOrderAt: this.lastOrderAt.get(intent.instrumentId) ?? null, killSwitch: this.killSwitch, seenClientIds: new Set(this.orders.keys()),
     });
     this.append({ k: "order", intent, risk });
     if (!risk.approved) { this.append({ k: "state", id: intent.clientOrderId, to: "rejected", reason: risk.reasons.join("; ") }); return this.orders.get(intent.clientOrderId)!; }
@@ -70,7 +70,7 @@ export class PaperEngine {
       case "order": this.orders.set(e.intent.clientOrderId, { clientOrderId: e.intent.clientOrderId, intent: e.intent, state: "new", filled: "0", fills: [], risk: e.risk }); break;
       case "state": { const o = this.orders.get(e.id)!; if (!NEXT[o.state].includes(e.to)) throw new Error(`illegal transition ${o.state}->${e.to}`); o.state = e.to; if (e.reason) o.reason = e.reason; break; }
       case "fill": {
-        const o = this.orders.get(e.fill.orderId)!; this.lastOrderAt = o.intent.createdAt; o.fills.push(e.fill); o.filled = D(o.filled).add(e.fill.size).toString();
+        const o = this.orders.get(e.fill.orderId)!; this.lastOrderAt.set(e.instrumentId, o.intent.createdAt); o.fills.push(e.fill); o.filled = D(o.filled).add(e.fill.size).toString();
         const px = D(e.fill.price), sz = D(e.fill.size), fee = D(e.fill.fee), notional = px.mul(sz);
         const p = this.positions.get(e.instrumentId) ?? { size: Decimal.zero, avg: Decimal.zero }; this.acct.fees = this.acct.fees.add(fee);
         const dq = e.side === "buy" ? sz : sz.neg();

@@ -60,3 +60,9 @@ test("regression: quote fetched after the clock was first read must not be treat
   let clock = NOW; const d = mk({ now: () => clock, getBook: async () => { clock += 300; return book("99.99", "100.01", clock); } });
   const r = await handleWebhook(alert(), d); assert.equal((r.body as any).state, "filled", JSON.stringify(r.body));
 });
+
+test("holds an existing position when the signal direction is unchanged (no equity-drift rebalancing)", async () => {
+  const d = mk(); const t = (n: number) => handleWebhook(alert({ time: new Date(NOW + n).toISOString() }), { ...d, now: () => NOW + n });
+  await t(1); const pos = d.engine.position("BTC-USD").toString(), n = d.engine.orders.size;
+  const r = await t(2000); assert.equal(r.body.hold, true); assert.equal(d.engine.position("BTC-USD").toString(), pos); assert.equal(d.engine.orders.size, n);
+});

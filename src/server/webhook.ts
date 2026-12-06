@@ -37,7 +37,10 @@ export async function handleWebhook(raw: string, d: WebhookDeps): Promise<Webhoo
   // target notional: allocPct of equity, capped so that a full reversal (2x) still fits the per-order limit and the position limit
   let notional = D(d.allocPct).mul(eqNow); const cap1 = lim.maxOrderNotional.mul("0.49"); if (notional.gt(cap1)) notional = cap1; if (notional.gt(lim.maxPositionNotional)) notional = lim.maxPositionNotional;
   const target = p.action === "flat" ? D("0") : notional.div(mid, 8).floorTo("0.000001").mul(D(p.action === "long" ? 1 : -1));
-  const delta = target.sub(d.engine.position(product));
+  const cur = d.engine.position(product);
+  // Trend strategy: HOLD while direction is unchanged. Never re-size on equity drift (would churn fees).
+  if (!cur.isZero() && !target.isZero() && cur.sign() === target.sign()) { d.seen.set(id, "hold"); return res(200, { noop: true, hold: true, reason: "position already in signal direction" }); }
+  const delta = target.sub(cur);
   if (delta.isZero()) { d.seen.set(id, "noop"); return res(200, { noop: true, reason: "already at target" }); }
   const before = d.engine.journal.length;
   const order = d.engine.submit({ clientOrderId: id, instrumentId: product, side: delta.sign() > 0 ? "buy" : "sell", size: delta.abs().toString(), mode: "paper", createdAt: t,
