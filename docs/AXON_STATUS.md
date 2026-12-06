@@ -1,0 +1,43 @@
+# AXON — status ledger, data catalog, risk policy, acceptance (session 1)
+
+**Baseline finding:** the repository contained only a README. There was no existing AXON codebase, identity, loader or tests to preserve. Everything below is new. The full 15-module directive is **not** complete; this ledger says exactly what is.
+
+## Ledger (verified = acceptance test passes)
+| Item | State | Evidence |
+|---|---|---|
+| Exact decimals (bigint) | verified | `test/core.test.ts` |
+| Event envelope, dedupe, quarantine, `available_at` | verified | `test/core.test.ts` |
+| Instrument registry (BTC/ETH/SOL spot; Coinbase, Kraken, OKX) | implemented, symbols `unverified` (tick/lot not checked against live metadata) | `src/core/registry.ts` |
+| Candle builder from trades (UTC buckets, late trades, no_trade vs missing_feed, no forward fill) | verified | `test/core.test.ts` |
+| Indicators SMA/EMA/RSI/MACD/Bollinger/ATR/VWAP/OBV/StochRSI | SMA/EMA/RSI verified on hand vectors; others implemented, **not yet tested** | `src/market/indicators.ts` |
+| L2 order book: sequence gap, crossed book, buffer replay, imbalance, depth walk | verified | `test/core.test.ts` |
+| Liquidity grid (LIQ data layer) | verified (causality/invalid-skip); **no UI, no live feed** | `src/market/orderbook.ts` |
+| Footprint, delta, CVD, POC, value area, diagonal imbalance, unknown side | verified (hand calcs); **no UI, no live trade feed** | `src/market/footprint.ts` |
+| Backtester (next-open fills, fees, slippage, forced close) | verified (causality, cost math) | `test/backtest.test.ts` |
+| Recent-data backtest + holdout + Kraken cross-check + chart viewer | verified run on real data 2026-12-06 | `scripts/run-backtest.ts`, `docs/screenshot-backtest-*.png` |
+| WebSocket ingestion, DB, API per spec, command palette, loader, workspaces | **not started** | — |
+| Modules 02,04–12,14,15 (liquidations, whale, options, news, capital flow, memory, regime, XVEN, fundamentals, Oracle, Alpha) | **not started** | — |
+| Paper engine + risk gate + kill switch (§5) | **not started** (designed in directive only). Live execution does not exist in this codebase. | — |
+| Agent network, LAB sandbox | **not started** | — |
+
+## Data catalog (actual)
+| Source | Use | Auth | Status |
+|---|---|---|---|
+| Coinbase Exchange public `/products/{id}/candles` | 1h OHLCV, 2000 bars | none | live, read-only, verified |
+| Kraken public `/0/public/OHLC` | cross-check only (720 bars) | none | live, read-only, verified |
+| OKX public | reachable; adapter not written | none | not integrated |
+| Binance | HTTP 451 from this region; **not bypassed** | — | blocked |
+| All others (Nansen, Glassnode, CoinGlass, Deribit, …) | no credentials/licensing reviewed | — | not integrated |
+
+Provider terms/redistribution rights were **not** reviewed; viewer is local research use. Charts use TradingView *Lightweight Charts* (Apache-2.0, attribution shown). TradingView.com itself offers no sanctioned data/automation API and was not used.
+
+## Backtest result (1h, fee 10 bps + slippage 5 bps per side, long-only, 60/40 chronological split, params fit on train only)
+Holdout (2026-11-03 → 2026-12-06) was a −35% to −42% drawdown market for BTC/ETH/SOL.
+- smaCross and rsiRevert lost on BTC and ETH holdout; SOL rsiRevert +2.97% over 8 trades (PF 1.38) — not significant, one of six comparisons, no multiple-comparison correction applied.
+- **No edge is demonstrated.** Single market regime, ~33 days holdout, few trades, grid selection on train.
+
+## Risk policy (as implemented)
+Research and simulated backtests only. No order routing, no keys, no private endpoints. Server serves a static allowlist and read-only JSON. Paper trading and the risk gate in the directive are unbuilt, so nothing here may be treated as execution-ready.
+
+## Rollback
+`git revert` the session commit; no migrations or external state exist.

@@ -1,0 +1,20 @@
+{
+  "name": "axon-terminal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AXON crypto market intelligence terminal (research + paper trading only)",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-transform-types --test \"test/**/*.test.ts\"",
+    "start": "node --experimental-transform-types src/server/index.ts",
+    "smoke:live": "node --experimental-transform-types scripts/run-backtest.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "lightweight-charts": "^4.2.3"
+  }
+}
