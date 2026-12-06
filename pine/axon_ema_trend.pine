@@ -1,0 +1,17 @@
+//@version=5
+// AXON research strategy: EMA 20/50 trend, long AND short, daily chart. UNTESTED in TradingView by the author.
+// Purpose: independently cross-check the repo backtest (scripts/trend-study.ts). Not financial advice; not a validated edge.
+strategy("AXON EMA20/50 L/S (research)", overlay=true, initial_capital=10000,
+     default_qty_type=strategy.percent_of_equity, default_qty_value=25,   // 25% of equity per position, no leverage
+     commission_type=strategy.commission.percent, commission_value=0.10,  // 10 bps per side
+     slippage=0, pyramiding=0, process_orders_on_close=false)            // signal at bar close -> fill at NEXT bar open
+fast = ta.ema(close, 20)
+slow = ta.ema(close, 50)
+if barstate.isconfirmed and bar_index > 50
+    if fast > slow
+        strategy.entry("Long", strategy.long)
+    else if fast < slow
+        strategy.entry("Short", strategy.short)
+plot(fast, "EMA20", color.teal)
+plot(slow, "EMA50", color.orange)
+// Optional alert (needs a paid TradingView plan for webhooks): use {{strategy.order.action}} in the alert message.
