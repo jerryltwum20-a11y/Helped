@@ -15,9 +15,11 @@
 | Footprint, delta, CVD, POC, value area, diagonal imbalance, unknown side | verified (hand calcs); **no UI, no live trade feed** | `src/market/footprint.ts` |
 | Backtester (next-open fills, fees, slippage, forced close) | verified (causality, cost math) | `test/backtest.test.ts` |
 | Recent-data backtest + holdout + Kraken cross-check + chart viewer | verified run on real data 2026-12-06 | `scripts/run-backtest.ts`, `docs/screenshot-backtest-*.png` |
+| Risk gate + paper engine (idempotent ids, monotonic states, kill switch, journal replay, paper-only mode, LLM/external signals rejected) | implemented, typechecks, **tests not yet written** | `src/paper/risk.ts`, `src/paper/engine.ts` |
+| VWAP entry-signal engine (session-anchored reversion + pullback; stop/target/expiry; fails closed; `validated` flag) | verified math/causality; **strategies FAIL out-of-sample gate** | `src/analytics/vwap.ts`, `test/vwap.test.ts`, `npm run vwap` |
 | WebSocket ingestion, DB, API per spec, command palette, loader, workspaces | **not started** | — |
 | Modules 02,04–12,14,15 (liquidations, whale, options, news, capital flow, memory, regime, XVEN, fundamentals, Oracle, Alpha) | **not started** | — |
-| Paper engine + risk gate + kill switch (§5) | **not started** (designed in directive only). Live execution does not exist in this codebase. | — |
+| Live execution | does not exist in this codebase | — |
 | Agent network, LAB sandbox | **not started** | — |
 
 ## Data catalog (actual)
@@ -41,3 +43,6 @@ Research and simulated backtests only. No order routing, no keys, no private end
 
 ## Rollback
 `git revert` the session commit; no migrations or external state exist.
+
+## VWAP strategy result (15m, ~52 days to 2026-12-06, 60/40 split, 10+5 bps/side, gate: >=20 trades, net>0, PF>=1.2, profitable at 2x costs)
+All six combinations (reversion/pullback x BTC/ETH/SOL) lost money on train AND holdout (holdout -4.7% to -14.5%, PF 0.05-0.75) and fail the gate; their signals are labelled UNVALIDATED and are not paper-eligible. Long-only spot in a ~-40% market is a hostile test; this is one regime, not proof VWAP has no edge. Not tuned further to avoid data-snooping. Next: multi-regime history, perp shorts, and a pre-registered regime filter.

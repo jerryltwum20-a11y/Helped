@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --experimental-transform-types --test \"test/**/*.test.ts\"",
     "start": "node --experimental-transform-types src/server/index.ts",
-    "smoke:live": "node --experimental-transform-types scripts/run-backtest.ts"
+    "vwap":"node --experimental-transform-types scripts/vwap-run.ts","smoke:live": "node --experimental-transform-types scripts/run-backtest.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
