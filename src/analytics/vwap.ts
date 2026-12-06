@@ -63,3 +63,31 @@ export function currentEntry(bars: Bar[], kind: "reversion" | "pullback", p: Vwa
   return { ...base, asOf, expiresAt: asOf + 2 * tfMs, status: "ENTRY", entryRef: b.c, stop: b.c * (1 - p.stopPct), target: kind === "reversion" ? v.vwap : undefined, vwap: v.vwap, sd: v.sd,
     reason: `${kind} setup met at close ${b.c}; invalidated below stop; expires after 2 bars; fill would be next open` };
 }
+
+/** Long/short variants (mirror logic). Returns -1 short, 0 flat, 1 long. Same causality + session rules. */
+export type DirStrategy = (bars: Bar[], i: number) => -1 | 0 | 1;
+export function vwapStrategyLS(kind: "reversion" | "pullback", p: VwapParams): DirStrategy {
+  let pos: -1 | 0 | 1 = 0, entry = 0;
+  return (bars, i) => {
+    if (i === 0) { pos = 0; entry = 0; }
+    const b = bars[i]!, v = sessionVwap(bars, i);
+    if (!v || v.n < p.minBars || v.sd === 0) { pos = 0; return 0; }
+    const end = sessionEnd(bars, i);
+    if (pos !== 0) {
+      const stop = pos === 1 ? b.c <= entry * (1 - p.stopPct) : b.c >= entry * (1 + p.stopPct);
+      const tgt = kind === "reversion" ? (pos === 1 ? b.c >= v.vwap : b.c <= v.vwap) : (pos === 1 ? b.c < v.vwap - 0.5 * v.sd : b.c > v.vwap + 0.5 * v.sd);
+      if (stop || end || tgt) pos = 0;
+      return pos;
+    }
+    if (end) return 0;
+    let above = 0; if (kind === "pullback") for (let j = v.sessionStart; j <= i; j++) if (bars[j]!.c > sessionVwap(bars, j)!.vwap) above++;
+    if (kind === "reversion") {
+      if (b.c <= v.vwap - p.k * v.sd && b.c > bars[i - 1]!.c) { pos = 1; entry = b.c; }
+      else if (b.c >= v.vwap + p.k * v.sd && b.c < bars[i - 1]!.c) { pos = -1; entry = b.c; }
+    } else {
+      if (above / v.n >= 0.7 && b.l <= v.vwap + 0.25 * v.sd && b.c > v.vwap && b.c > b.o) { pos = 1; entry = b.c; }
+      else if (above / v.n <= 0.3 && b.h >= v.vwap - 0.25 * v.sd && b.c < v.vwap && b.c < b.o) { pos = -1; entry = b.c; }
+    }
+    return pos;
+  };
+}
