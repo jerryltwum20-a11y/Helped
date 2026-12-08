@@ -147,8 +147,8 @@ plot(activeStop, "Active Stop / Trail", color=color.aqua, style=plot.style_lineb
 
 barcolor(close > upper ? color.lime : close < lower ? color.fuchsia : na, title="Overflow Bars")
 
-plotshape(longSig,  "Long Signal",  shape.triangleup,   location.belowbar, color.lime, size=size.small, text="L")
-plotshape(shortSig, "Short Signal", shape.triangledown, location.abovebar, color.red,  size=size.small, text="S")
+plotshape(longSig,  "Long Signal",  shape.triangleup,   location.belowbar, color.lime, size=size.small, text="BUY")
+plotshape(shortSig, "Short Signal", shape.triangledown, location.abovebar, color.red,  size=size.small, text="SELL")
 
 // ─── Stats table (top right) ───────────────────────────────────────────────
 var table t = table.new(position.top_right, 2, 7, bgcolor=color.new(color.black, 20), border_width=1)
@@ -175,5 +175,5 @@ if showTable and barstate.islast
     table.cell(t, 1, 6, str.tostring(strategy.equity, "#.##"), text_color=color.white, text_size=size.small)
 
 // ─── Alerts ────────────────────────────────────────────────────────────────
-alertcondition(longSig,  "VWAP Overflow Long",  "VWAP Overflow: LONG signal on {{ticker}} @ {{close}}")
-alertcondition(shortSig, "VWAP Overflow Short", "VWAP Overflow: SHORT signal on {{ticker}} @ {{close}}")
+alertcondition(longSig,  "VWAP Overflow Buy",  "VWAP Overflow: BUY signal on {{ticker}} @ {{close}}")
+alertcondition(shortSig, "VWAP Overflow Sell", "VWAP Overflow: SELL signal on {{ticker}} @ {{close}}")
