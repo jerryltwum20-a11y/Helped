@@ -1,6 +1,6 @@
 //@version=6
 strategy("VWAP Overflow Strategy", shorttitle="VWAP-OF", overlay=true,
-     initial_capital=10000, default_qty_type=strategy.percent_of_equity, default_qty_value=100,
+     initial_capital=10000, default_qty_type=strategy.percent_of_equity, default_qty_value=10,
      commission_type=strategy.commission.percent, commission_value=0.05,
      slippage=2, pyramiding=0, calc_on_every_tick=false, process_orders_on_close=false)
 
@@ -15,16 +15,32 @@ modeInput   = input.string("Breakout", "Overflow Mode", options=["Breakout", "Fa
      tooltip="Breakout: trade in the direction of an overflow.\nFade: trade the re-entry back inside the band after an overflow.")
 useTrend    = input.bool(true, "Breakout: require price on the same side of VWAP", group=gSig)
 
+gFilt = "Filters"
+useEma      = input.bool(true, "Breakout: require EMA trend agreement", group=gFilt,
+     tooltip="Longs only above the EMA, shorts only below it. Applies to Breakout mode.")
+emaLen      = input.int(200, "Trend EMA Length", minval=2, group=gFilt)
+useSession  = input.bool(false, "Only trade inside session window", group=gFilt)
+sessionIn   = input.session("0930-1555", "Session Window (exchange time)", group=gFilt)
+maxTrades   = input.int(3, "Max Entries per VWAP Anchor", minval=1, group=gFilt,
+     tooltip="Caps over-trading: no more than this many new entries between VWAP resets.")
+
 gRisk = "Risk / Exits"
 allowLong   = input.bool(true, "Allow Longs", group=gRisk)
 allowShort  = input.bool(true, "Allow Shorts", group=gRisk)
 atrLen      = input.int(14, "ATR Length", minval=1, group=gRisk)
 slMult      = input.float(1.5, "Stop Loss (x ATR)", minval=0.1, step=0.1, group=gRisk)
 tpMode      = input.string("Risk:Reward", "Take Profit Mode", options=["Risk:Reward", "VWAP", "None"], group=gRisk,
-     tooltip="Risk:Reward: target = stop distance x R:R.\nVWAP: target = current VWAP (good for Fade mode).\nNone: only stop or opposite signal exits.")
+     tooltip="Risk:Reward: target = stop distance x R:R.\nVWAP: target = current VWAP (good for Fade mode).\nNone: only stop, trail or opposite signal exits.")
 rrInput     = input.float(2.0, "Risk:Reward", minval=0.1, step=0.1, group=gRisk)
 flipOnOpp   = input.bool(true, "Reverse on opposite signal", group=gRisk)
 closeAtEnd  = input.bool(false, "Close position when VWAP anchor resets", group=gRisk)
+
+gTrail = "Trailing Stop"
+useTrail    = input.bool(true, "Enable ATR trailing stop", group=gTrail,
+     tooltip="Once active, the stop follows the best price reached since entry at (Trail Distance x ATR at entry). It never loosens the initial stop.")
+trailMult   = input.float(2.0, "Trail Distance (x ATR)", minval=0.1, step=0.1, group=gTrail)
+trailActive = input.float(1.0, "Activate After Profit (x ATR)", minval=0.0, step=0.1, group=gTrail,
+     tooltip="0 = trail from the first bar. Otherwise the trail starts once price has moved this many ATRs in your favour.")
 
 gTime = "Backtest Range"
 useRange    = input.bool(false, "Limit to date range", group=gTime)
@@ -44,24 +60,36 @@ newAnchor  = anchorInput == "Session" ? newSession : anchorInput == "Week" ? new
 innerUpper = vwap + (upper - vwap) / bandMult
 innerLower = vwap - (vwap - lower) / bandMult
 
+// ─── Filters ───────────────────────────────────────────────────────────────
+trendEma  = ta.ema(close, emaLen)
+inSession = not useSession or not na(time(timeframe.period, sessionIn))
+
+var int entriesThisAnchor = 0
+if newAnchor
+    entriesThisAnchor := 0
+tradeBudgetOk = entriesThisAnchor < maxTrades
+
 // ─── Overflow logic ────────────────────────────────────────────────────────
 // "Overflow" = price spills beyond the outer VWAP band, confirmed by a volume surge.
 volSurge   = volume > ta.sma(volume, volLen) * volMult
 overflowUp = ta.crossover(close, upper) and volSurge
 overflowDn = ta.crossunder(close, lower) and volSurge
 
-longBreak  = overflowUp and (not useTrend or close > vwap)
-shortBreak = overflowDn and (not useTrend or close < vwap)
+longBreak  = overflowUp and (not useTrend or close > vwap) and (not useEma or close > trendEma)
+shortBreak = overflowDn and (not useTrend or close < vwap) and (not useEma or close < trendEma)
 
 fadeShort  = close[1] > upper[1] and close <= upper and volSurge[1]
 fadeLong   = close[1] < lower[1] and close >= lower and volSurge[1]
 
-longSig  = (modeInput == "Breakout" ? longBreak  : fadeLong)  and inRange
-shortSig = (modeInput == "Breakout" ? shortBreak : fadeShort) and inRange
+okToTrade = inRange and inSession and tradeBudgetOk
+longSig   = (modeInput == "Breakout" ? longBreak  : fadeLong)  and okToTrade
+shortSig  = (modeInput == "Breakout" ? shortBreak : fadeShort) and okToTrade
 
 // ─── Strategy execution ────────────────────────────────────────────────────
 atr = ta.atr(atrLen)
-var float entryAtr = na
+var float entryAtr   = na
+var float extremePx  = na   // best price since entry (high for longs, low for shorts)
+float activeStop     = na   // stop level currently in force (for plotting)
 
 flat     = strategy.position_size == 0
 canLong  = allowLong  and (flipOnOpp ? strategy.position_size <= 0 : flat)
@@ -69,23 +97,37 @@ canShort = allowShort and (flipOnOpp ? strategy.position_size >= 0 : flat)
 
 if longSig and canLong
     entryAtr := atr
+    entriesThisAnchor += 1
     strategy.entry("Long", strategy.long)
 
 if shortSig and canShort
     entryAtr := atr
+    entriesThisAnchor += 1
     strategy.entry("Short", strategy.short)
 
-// Stops / targets (recalculated each bar so a VWAP target tracks VWAP)
+justLong  = strategy.position_size > 0 and strategy.position_size[1] <= 0
+justShort = strategy.position_size < 0 and strategy.position_size[1] >= 0
+
+// Long: initial stop, optional trailing stop, optional target
 if strategy.position_size > 0
     entryPx = strategy.position_avg_price
-    stopPx  = entryPx - entryAtr * slMult
-    tpPx    = tpMode == "Risk:Reward" ? entryPx + entryAtr * slMult * rrInput : tpMode == "VWAP" ? (vwap > entryPx ? vwap : na) : na
+    extremePx := justLong ? high : math.max(nz(extremePx, high), high)
+    stopPx = entryPx - entryAtr * slMult
+    if useTrail and (extremePx - entryPx) >= trailActive * entryAtr
+        stopPx := math.max(stopPx, extremePx - entryAtr * trailMult)
+    tpPx = tpMode == "Risk:Reward" ? entryPx + entryAtr * slMult * rrInput : tpMode == "VWAP" ? (vwap > entryPx ? vwap : na) : na
+    activeStop := stopPx
     strategy.exit("Long Exit", "Long", stop=stopPx, limit=tpPx)
 
+// Short: mirror image
 if strategy.position_size < 0
     entryPx = strategy.position_avg_price
-    stopPx  = entryPx + entryAtr * slMult
-    tpPx    = tpMode == "Risk:Reward" ? entryPx - entryAtr * slMult * rrInput : tpMode == "VWAP" ? (vwap < entryPx ? vwap : na) : na
+    extremePx := justShort ? low : math.min(nz(extremePx, low), low)
+    stopPx = entryPx + entryAtr * slMult
+    if useTrail and (entryPx - extremePx) >= trailActive * entryAtr
+        stopPx := math.min(stopPx, extremePx + entryAtr * trailMult)
+    tpPx = tpMode == "Risk:Reward" ? entryPx - entryAtr * slMult * rrInput : tpMode == "VWAP" ? (vwap < entryPx ? vwap : na) : na
+    activeStop := stopPx
     strategy.exit("Short Exit", "Short", stop=stopPx, limit=tpPx)
 
 if closeAtEnd and newAnchor
@@ -99,6 +141,9 @@ pIUp = plot(innerUpper, "Upper 1σ", color=color.new(color.gray, 70), style=plot
 pILo = plot(innerLower, "Lower 1σ", color=color.new(color.gray, 70), style=plot.style_circles)
 fill(pUp, pIUp, color=color.new(color.red, 92),   title="Upper Zone")
 fill(pLo, pILo, color=color.new(color.green, 92), title="Lower Zone")
+plot(useEma ? trendEma : na, "Trend EMA", color=color.new(color.blue, 40))
+
+plot(activeStop, "Active Stop / Trail", color=color.aqua, style=plot.style_linebr, linewidth=2)
 
 barcolor(close > upper ? color.lime : close < lower ? color.fuchsia : na, title="Overflow Bars")
 
