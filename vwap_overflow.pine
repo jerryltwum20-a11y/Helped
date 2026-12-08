@@ -1,4 +1,4 @@
-//@version=5
+//@version=6
 strategy("VWAP Overflow Strategy", shorttitle="VWAP-OF", overlay=true,
      initial_capital=10000, default_qty_type=strategy.percent_of_equity, default_qty_value=100,
      commission_type=strategy.commission.percent, commission_value=0.05,
@@ -32,6 +32,8 @@ startDate   = input.time(timestamp("2024-01-01 00:00 +0000"), "Start", group=gTi
 endDate     = input.time(timestamp("2030-01-01 00:00 +0000"), "End", group=gTime)
 inRange     = not useRange or (time >= startDate and time <= endDate)
 
+showTable   = input.bool(true, "Show stats table", group="Display")
+
 // ─── VWAP + bands ──────────────────────────────────────────────────────────
 newSession = timeframe.change("D")
 newWeek    = timeframe.change("W")
@@ -61,11 +63,9 @@ shortSig = (modeInput == "Breakout" ? shortBreak : fadeShort) and inRange
 atr = ta.atr(atrLen)
 var float entryAtr = na
 
-canLong  = allowLong  and (strategy.position_size <= 0)
-canShort = allowShort and (strategy.position_size >= 0)
-if not flipOnOpp
-    canLong  := canLong  and strategy.position_size == 0
-    canShort := canShort and strategy.position_size == 0
+flat     = strategy.position_size == 0
+canLong  = allowLong  and (flipOnOpp ? strategy.position_size <= 0 : flat)
+canShort = allowShort and (flipOnOpp ? strategy.position_size >= 0 : flat)
 
 if longSig and canLong
     entryAtr := atr
@@ -106,7 +106,6 @@ plotshape(longSig,  "Long Signal",  shape.triangleup,   location.belowbar, color
 plotshape(shortSig, "Short Signal", shape.triangledown, location.abovebar, color.red,  size=size.small, text="S")
 
 // ─── Stats table (top right) ───────────────────────────────────────────────
-showTable = input.bool(true, "Show stats table", group="Display")
 var table t = table.new(position.top_right, 2, 7, bgcolor=color.new(color.black, 20), border_width=1)
 if showTable and barstate.islast
     closed = strategy.closedtrades
