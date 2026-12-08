@@ -1,0 +1,59 @@
+//@version=5
+indicator("VWAP Overflow Strategy", shorttitle="VWAP-OF", overlay=true)
+
+// ─── Inputs ────────────────────────────────────────────────────────────────
+anchorInput = input.string("Session", "VWAP Anchor", options=["Session", "Week", "Month"])
+src         = input.source(hlc3, "Source")
+bandMult    = input.float(2.0, "Outer Band (std dev)", minval=0.5, step=0.25)
+volLen      = input.int(20, "Volume Average Length", minval=1)
+volMult     = input.float(1.5, "Volume Surge Multiplier", minval=1.0, step=0.1)
+modeInput   = input.string("Breakout", "Overflow Mode", options=["Breakout", "Fade"],
+     tooltip="Breakout: trade in the direction of an overflow.\nFade: trade the re-entry back inside the band after an overflow.")
+useTrend    = input.bool(true, "Breakout: require price on the same side of VWAP")
+
+// ─── VWAP + bands ──────────────────────────────────────────────────────────
+newSession = timeframe.change("D")
+newWeek    = timeframe.change("W")
+newMonth   = timeframe.change("M")
+newAnchor  = anchorInput == "Session" ? newSession : anchorInput == "Week" ? newWeek : newMonth
+
+[vwap, upper, lower] = ta.vwap(src, newAnchor, bandMult)
+innerUpper = vwap + (upper - vwap) / bandMult   // 1 std dev
+innerLower = vwap - (vwap - lower) / bandMult
+
+// ─── Overflow logic ────────────────────────────────────────────────────────
+// "Overflow" = price spills beyond the outer VWAP band, confirmed by a volume surge.
+volSurge  = volume > ta.sma(volume, volLen) * volMult
+
+overflowUp = ta.crossover(close, upper) and volSurge
+overflowDn = ta.crossunder(close, lower) and volSurge
+
+// Breakout: ride the overflow
+longBreak  = overflowUp and (not useTrend or close > vwap)
+shortBreak = overflowDn and (not useTrend or close < vwap)
+
+// Fade: price overflowed last bar and has now closed back inside the band
+fadeShort  = close[1] > upper[1] and close <= upper and volSurge[1]
+fadeLong   = close[1] < lower[1] and close >= lower and volSurge[1]
+
+longSig  = modeInput == "Breakout" ? longBreak  : fadeLong
+shortSig = modeInput == "Breakout" ? shortBreak : fadeShort
+
+// ─── Plots ─────────────────────────────────────────────────────────────────
+pVwap = plot(vwap,  "VWAP",        color=color.new(color.orange, 0), linewidth=2)
+pUp   = plot(upper, "Upper Band",  color=color.new(color.red, 20))
+pLo   = plot(lower, "Lower Band",  color=color.new(color.green, 20))
+pIUp  = plot(innerUpper, "Upper 1σ", color=color.new(color.gray, 70), style=plot.style_circles)
+pILo  = plot(innerLower, "Lower 1σ", color=color.new(color.gray, 70), style=plot.style_circles)
+fill(pUp, pIUp, color=color.new(color.red, 92),   title="Upper Zone")
+fill(pLo, pILo, color=color.new(color.green, 92), title="Lower Zone")
+
+barcolor(close > upper ? color.new(color.lime, 0) : close < lower ? color.new(color.fuchsia, 0) : na, title="Overflow Bars")
+
+plotshape(longSig,  "Long",  shape.triangleup,   location.belowbar, color.lime, size=size.small, text="L")
+plotshape(shortSig, "Short", shape.triangledown, location.abovebar, color.red,  size=size.small, text="S")
+
+// ─── Alerts ────────────────────────────────────────────────────────────────
+alertcondition(longSig,  "VWAP Overflow Long",  "VWAP Overflow: LONG signal on {{ticker}} @ {{close}}")
+alertcondition(shortSig, "VWAP Overflow Short", "VWAP Overflow: SHORT signal on {{ticker}} @ {{close}}")
+alertcondition(overflowUp or overflowDn, "Any Overflow", "VWAP overflow on {{ticker}} @ {{close}}")
