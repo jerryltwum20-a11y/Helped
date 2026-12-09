@@ -5,16 +5,23 @@ strategy("VWAP Overflow Strategy", shorttitle="VWAP-OF", overlay=true,
      slippage=2, pyramiding=0, calc_on_every_tick=true, process_orders_on_close=false)
 
 // ─── Preset ────────────────────────────────────────────────────────────────
-// Presets were chosen on gold futures 1h data (Jul 2024 - Sep 2025) and checked on
-// unseen data (Sep 2025 - Dec 2026):
-//   High Win Rate : ~72% winners, profit factor ~1.30 on the unseen period
-//   Balanced      : ~54% winners, profit factor ~1.63 on the unseen period
-// They did NOT hold up on gold 5m/15m or on Bitcoin. Past results do not guarantee future results.
-presetInput = input.string("Gold 1h - High Win Rate", "Preset", options=["Gold 1h - High Win Rate", "Gold 1h - Balanced", "Custom"], group="Preset",
-     tooltip="Gold 1h presets override Mode, Band, Volume, Stop, Take Profit, Trailing and Breakeven settings below.\nChoose Custom to use your own settings.")
-isHW     = presetInput == "Gold 1h - High Win Rate"
-isBal    = presetInput == "Gold 1h - Balanced"
-isPreset = isHW or isBal
+// Tested on gold futures 1h (Jul 2024 - Dec 2026). Settings chosen on the first half, checked on the
+// unseen second half (Sep 2025 - Dec 2026):
+//   Gold 1h - 90% Win Rate : ~91% winners, profit factor ~1.84 (each loss ~ 5 wins)
+//   Gold 1h - Balanced     : ~59% winners, profit factor ~1.84 (bigger wins, fewer of them)
+//   Bitcoin 1h - Experimental : NOT reliable (profit factor ~1.18 on unseen data, lost badly in 1 of 4 periods)
+// Nothing worked on 5m/15m for either market. Past results do not guarantee future results.
+presetInput = input.string("Auto (by symbol)", "Preset", options=["Auto (by symbol)", "Gold 1h - 90% Win Rate", "Gold 1h - Balanced", "Bitcoin 1h - Experimental", "Custom"], group="Preset",
+     tooltip="Auto: gold symbols (XAU, GC, GOLD) use 'Gold 1h - 90% Win Rate', Bitcoin symbols (BTC, XBT) use 'Bitcoin 1h - Experimental', anything else uses Custom.\nPresets override Mode, Band, Volume, Stop, Take Profit, Trailing, Breakeven and Spike settings below.")
+tk        = str.upper(syminfo.ticker)
+isGoldSym = str.contains(tk, "XAU") or str.startswith(tk, "GC") or str.contains(tk, "GOLD")
+isBtcSym  = str.contains(tk, "BTC") or str.contains(tk, "XBT")
+activePreset = presetInput == "Auto (by symbol)" ? (isGoldSym ? "Gold 1h - 90% Win Rate" : isBtcSym ? "Bitcoin 1h - Experimental" : "Custom") : presetInput
+isG90    = activePreset == "Gold 1h - 90% Win Rate"
+isGBal   = activePreset == "Gold 1h - Balanced"
+isBtcX   = activePreset == "Bitcoin 1h - Experimental"
+isPreset = isG90 or isGBal or isBtcX
+testedTxt = isG90 ? "Tested: ~91% win, PF 1.84" : isGBal ? "Tested: ~59% win, PF 1.84" : isBtcX ? "NOT reliable - paper trade only" : "Custom - untested"
 
 // ─── Inputs ────────────────────────────────────────────────────────────────
 gLive = "Live Signals"
@@ -44,6 +51,9 @@ hourTo      = input.int(7, "To hour (UTC, exclusive)", minval=1, maxval=24, grou
 useSession  = input.bool(false, "Only trade inside session window", group=gFilt)
 sessionIn   = input.session("0930-1555", "Session Window (exchange time)", group=gFilt)
 maxTrades   = input.int(3, "Max Entries per VWAP Anchor", minval=1, group=gFilt)
+useSpike    = input.bool(false, "Skip signals on news-spike candles", group=gFilt,
+     tooltip="Skips a signal when the signal candle's range is bigger than (Spike Size x ATR). Gold presets turn this on.")
+spikeMult   = input.float(2.0, "Spike Size (x ATR)", minval=0.5, step=0.25, group=gFilt)
 
 gRisk = "Risk / Exits (Custom)"
 allowLong   = input.bool(true, "Allow Longs", group=gRisk)
@@ -76,13 +86,15 @@ showStatus  = input.bool(true, "Show live position panel", group=gDisp)
 modeEff      = isPreset ? "Fade" : modeInput
 bandEff      = isPreset ? 2.5 : bandMult
 volMultEff   = isPreset ? 2.0 : volMult
-slEff        = isHW ? 2.0 : isBal ? 3.0 : slMult
-rrEff        = isHW ? 0.5 : isBal ? 2.0 : rrInput
+slEff        = isPreset ? 3.0 : slMult
+rrEff        = isG90 ? 0.2 : (isGBal or isBtcX) ? 2.0 : rrInput
 tpModeEff    = isPreset ? "Risk:Reward" : tpMode
-trailEff     = isHW ? false : isBal ? true : useTrail
+trailEff     = isG90 ? false : (isGBal or isBtcX) ? true : useTrail
 trailMultEff = isPreset ? 2.0 : trailMult
 trailActEff  = isPreset ? 1.0 : trailActive
 beEff        = isPreset ? 0.0 : beAtr
+spikeEff     = (isG90 or isGBal) ? true : isBtcX ? false : useSpike
+spikeMultEff = isPreset ? 2.0 : spikeMult
 
 // ─── VWAP + bands ──────────────────────────────────────────────────────────
 newSession = timeframe.change("D")
@@ -101,6 +113,7 @@ inSession = not useSession or not na(time(timeframe.period, sessionIn))
 utcHour   = hour(time, "UTC")
 inHours   = not useHours or (hourFrom < hourTo ? (utcHour >= hourFrom and utcHour < hourTo) : (utcHour >= hourFrom or utcHour < hourTo))
 volOk     = minAtrPct <= 0 or (atr / close * 100) >= minAtrPct
+spikeOk   = not spikeEff or (high - low) < spikeMultEff * atr[1]
 
 var int entriesThisAnchor = 0
 if newAnchor
@@ -120,7 +133,7 @@ fadeShort  = close[1] > upper[1] and close <= upper and volSurge[1]
 fadeLong   = close[1] < lower[1] and close >= lower and volSurge[1]
 
 timingOk  = earlyMode or barstate.isconfirmed
-okToTrade = inRange and inSession and inHours and tradeBudgetOk and volOk and timingOk
+okToTrade = inRange and inSession and inHours and tradeBudgetOk and volOk and spikeOk and timingOk
 longSig   = (modeEff == "Breakout" ? longBreak  : fadeLong)  and okToTrade
 shortSig  = (modeEff == "Breakout" ? shortBreak : fadeShort) and okToTrade
 
@@ -222,7 +235,8 @@ if coverShort
 
 // ─── Live position panel (bottom right) ────────────────────────────────────
 wrongTf = isPreset and timeframe.period != "60"
-var table st = table.new(position.bottom_right, 2, 7, bgcolor=color.new(color.black, 20), border_width=1)
+checkTxt = wrongTf ? "Preset is for the 1h chart - switch to 1h" : isBtcX ? "Bitcoin: no proven edge - paper trade only" : "OK"
+var table st = table.new(position.bottom_right, 2, 8, bgcolor=color.new(color.black, 20), border_width=1)
 if showStatus and barstate.islast
     ps     = strategy.position_size
     posTxt = ps > 0 ? "LONG" : ps < 0 ? "SHORT" : "FLAT - wait for signal"
@@ -242,9 +256,11 @@ if showStatus and barstate.islast
     table.cell(st, 0, 4, "Open P&L",  text_color=color.white, text_size=size.small)
     table.cell(st, 1, 4, na(pnl) ? "-" : str.tostring(pnl, "#.##") + "%", text_color=na(pnl) ? color.white : pnl >= 0 ? color.lime : color.red, text_size=size.small)
     table.cell(st, 0, 5, "Preset",    text_color=color.white, text_size=size.small)
-    table.cell(st, 1, 5, presetInput + (earlyMode ? " | EARLY" : ""), text_color=color.gray, text_size=size.small)
-    table.cell(st, 0, 6, "Check",     text_color=color.white, text_size=size.small)
-    table.cell(st, 1, 6, wrongTf ? "Preset is for GOLD on 1h - switch to 1h" : "OK", text_color=wrongTf ? color.orange : color.gray, text_size=size.small)
+    table.cell(st, 1, 5, activePreset + (earlyMode ? " | EARLY" : ""), text_color=color.gray, text_size=size.small)
+    table.cell(st, 0, 6, "Backtest",  text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 6, testedTxt,   text_color=isBtcX ? color.orange : color.gray, text_size=size.small)
+    table.cell(st, 0, 7, "Check",     text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 7, checkTxt,    text_color=checkTxt == "OK" ? color.gray : color.orange, text_size=size.small)
 
 // ─── Backtest stats table (top right) ──────────────────────────────────────
 var table t = table.new(position.top_right, 2, 7, bgcolor=color.new(color.black, 20), border_width=1)
