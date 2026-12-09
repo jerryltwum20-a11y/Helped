@@ -1,27 +1,36 @@
 //@version=6
 strategy("VWAP Overflow Strategy", shorttitle="VWAP-OF", overlay=true,
      initial_capital=10000, default_qty_type=strategy.percent_of_equity, default_qty_value=10,
-     commission_type=strategy.commission.percent, commission_value=0.015,
+     commission_type=strategy.commission.percent, commission_value=0.01,
      slippage=2, pyramiding=0, calc_on_every_tick=true, process_orders_on_close=false)
 
 // ─── Preset ────────────────────────────────────────────────────────────────
-// Tested on gold futures 1h (Jul 2024 - Dec 2026). Settings chosen on the first half, checked on the
-// unseen second half (Sep 2025 - Dec 2026):
-//   Gold 1h - 90% Win Rate : ~91% winners, profit factor ~1.84 (each loss ~ 5 wins)
-//   Gold 1h - Balanced     : ~59% winners, profit factor ~1.84 (bigger wins, fewer of them)
-//   Bitcoin 1h - Experimental : NOT reliable (profit factor ~1.18 on unseen data, lost badly in 1 of 4 periods)
-// Nothing worked on 5m/15m for either market. Past results do not guarantee future results.
-presetInput = input.string("Auto (by symbol)", "Preset", options=["Auto (by symbol)", "Gold 1h - 90% Win Rate", "Gold 1h - Balanced", "Bitcoin 1h - Experimental", "Custom"], group="Preset",
-     tooltip="Auto: gold symbols (XAU, GC, GOLD) use 'Gold 1h - 90% Win Rate', Bitcoin symbols (BTC, XBT) use 'Bitcoin 1h - Experimental', anything else uses Custom.\nPresets override Mode, Band, Volume, Stop, Take Profit, Trailing, Breakeven and Spike settings below.")
+// Gold presets: tested on 2 years of SPOT gold (Dukascopy XAUUSD, tick volume, VWAP resetting at the
+// 17:00 New York session like OANDA). Settings chosen on Dec 2024 - Feb 2026, checked on unseen data after.
+//   Gold 1h  - High Win Rate : ~83% winners, profit factor ~1.93 (lost money in 1 of 4 periods)
+//   Gold 1h  - Balanced      : ~42% winners, profit factor ~1.59 (profitable in all 4 periods - most robust)
+//   Gold 15m - High Win Rate : ~73% winners, profit factor ~1.38 (profitable in all 4 periods, sensitive to settings)
+//   Gold 5m                  : nothing tested profitable - uses the 15m rules, paper trade only
+//   Bitcoin 1h - Experimental: NOT reliable
+// Past results do not guarantee future results.
+presetInput = input.string("Auto (by symbol + timeframe)", "Preset", options=["Auto (by symbol + timeframe)", "Gold 1h - High Win Rate", "Gold 1h - Balanced", "Gold 15m - High Win Rate", "Bitcoin 1h - Experimental", "Custom"], group="Preset",
+     tooltip="Auto picks the tested setup for the chart: gold (XAU/GC/GOLD) on 1h, 15m or 5m, Bitcoin (BTC/XBT), otherwise Custom.\nPresets override the Signal, Risk and Trailing settings below.")
 tk        = str.upper(syminfo.ticker)
 isGoldSym = str.contains(tk, "XAU") or str.startswith(tk, "GC") or str.contains(tk, "GOLD")
 isBtcSym  = str.contains(tk, "BTC") or str.contains(tk, "XBT")
-activePreset = presetInput == "Auto (by symbol)" ? (isGoldSym ? "Gold 1h - 90% Win Rate" : isBtcSym ? "Bitcoin 1h - Experimental" : "Custom") : presetInput
-isG90    = activePreset == "Gold 1h - 90% Win Rate"
-isGBal   = activePreset == "Gold 1h - Balanced"
+tf        = timeframe.period
+autoPick  = isGoldSym ? (tf == "15" ? "Gold 15m - High Win Rate" : tf == "5" ? "Gold 5m - Not proven" : "Gold 1h - High Win Rate") : isBtcSym ? "Bitcoin 1h - Experimental" : "Custom"
+activePreset = presetInput == "Auto (by symbol + timeframe)" ? autoPick : presetInput
+isG1HW   = activePreset == "Gold 1h - High Win Rate"
+isG1Bal  = activePreset == "Gold 1h - Balanced"
+isG15HW  = activePreset == "Gold 15m - High Win Rate"
+isG5     = activePreset == "Gold 5m - Not proven"
 isBtcX   = activePreset == "Bitcoin 1h - Experimental"
-isPreset = isG90 or isGBal or isBtcX
-testedTxt = isG90 ? "Tested: ~91% win, PF 1.84" : isGBal ? "Tested: ~59% win, PF 1.84" : isBtcX ? "NOT reliable - paper trade only" : "Custom - untested"
+isG1     = isG1HW or isG1Bal
+isG15    = isG15HW or isG5
+isGoldP  = isG1 or isG15
+isPreset = isGoldP or isBtcX
+testedTxt = isG1HW ? "Spot gold 2y: ~83% win, PF 1.93" : isG1Bal ? "Spot gold 2y: ~42% win, PF 1.59" : isG15HW ? "Spot gold 2y: ~73% win, PF 1.38" : isG5 ? "5m: nothing tested profitable" : isBtcX ? "NOT reliable - paper trade only" : "Custom - untested"
 
 // ─── Inputs ────────────────────────────────────────────────────────────────
 gLive = "Live Signals"
@@ -78,23 +87,31 @@ startDate   = input.time(timestamp("2024-01-01 00:00 +0000"), "Start", group=gTi
 endDate     = input.time(timestamp("2030-01-01 00:00 +0000"), "End", group=gTime)
 inRange     = not useRange or (time >= startDate and time <= endDate)
 
+gFc = "Candle Range Forecast"
+showFc = input.bool(true, "Show range forecast on every candle", group=gFc,
+     tooltip="From the moment each candle opens, shows the zone its high and low are expected to stay inside. On 2 years of gold data (5m, 15m and 1h), open +/- 1.07 x ATR contained the WHOLE candle about 80% of the time. It does NOT predict direction - nothing tested predicted up vs down better than 50/50.")
+fcMult = input.float(1.07, "Range size (x ATR)  1.07 = ~80% of candles", minval=0.1, step=0.05, group=gFc)
+
 gDisp = "Display"
 showTable   = input.bool(true, "Show backtest stats table", group=gDisp)
 showStatus  = input.bool(true, "Show live position panel", group=gDisp)
 
 // ─── Effective settings (preset overrides custom) ──────────────────────────
-modeEff      = isPreset ? "Fade" : modeInput
-bandEff      = isPreset ? 2.5 : bandMult
-volMultEff   = isPreset ? 2.0 : volMult
-slEff        = isPreset ? 3.0 : slMult
-rrEff        = isG90 ? 0.2 : (isGBal or isBtcX) ? 2.0 : rrInput
+modeEff      = isBtcX ? "Fade" : isGoldP ? "Breakout" : modeInput
+bandEff      = isBtcX ? 2.5 : isG1 ? 2.0 : isG15 ? 1.5 : bandMult
+volMultEff   = isBtcX ? 2.0 : isG1 ? 1.5 : isG15 ? 2.0 : volMult
+trendEff     = isGoldP ? true : useTrend
+emaEff       = isG1 ? true : isG15 ? false : useEma
+slEff        = isBtcX ? 3.0 : isG1 ? 2.0 : isG15 ? 3.0 : slMult
+rrEff        = isBtcX ? 2.0 : isG1HW ? 0.33 : isG1Bal ? 2.0 : isG15 ? 0.5 : rrInput
 tpModeEff    = isPreset ? "Risk:Reward" : tpMode
-trailEff     = isG90 ? false : (isGBal or isBtcX) ? true : useTrail
+trailEff     = isBtcX ? true : isGoldP ? false : useTrail
 trailMultEff = isPreset ? 2.0 : trailMult
 trailActEff  = isPreset ? 1.0 : trailActive
 beEff        = isPreset ? 0.0 : beAtr
-spikeEff     = (isG90 or isGBal) ? true : isBtcX ? false : useSpike
+spikeEff     = isGoldP ? true : isBtcX ? false : useSpike
 spikeMultEff = isPreset ? 2.0 : spikeMult
+maxTradesEff = isPreset ? 99 : maxTrades
 
 // ─── VWAP + bands ──────────────────────────────────────────────────────────
 newSession = timeframe.change("D")
@@ -118,7 +135,7 @@ spikeOk   = not spikeEff or (high - low) < spikeMultEff * atr[1]
 var int entriesThisAnchor = 0
 if newAnchor
     entriesThisAnchor := 0
-tradeBudgetOk = entriesThisAnchor < maxTrades
+tradeBudgetOk = entriesThisAnchor < maxTradesEff
 
 // ─── Overflow logic ────────────────────────────────────────────────────────
 // "Overflow" = price spills beyond the outer VWAP band, confirmed by a volume surge.
@@ -126,8 +143,8 @@ volSurge   = volume > ta.sma(volume, volLen) * volMultEff
 overflowUp = ta.crossover(close, upper) and volSurge
 overflowDn = ta.crossunder(close, lower) and volSurge
 
-longBreak  = overflowUp and (not useTrend or close > vwap) and (not useEma or close > trendEma)
-shortBreak = overflowDn and (not useTrend or close < vwap) and (not useEma or close < trendEma)
+longBreak  = overflowUp and (not trendEff or close > vwap) and (not emaEff or close > trendEma)
+shortBreak = overflowDn and (not trendEff or close < vwap) and (not emaEff or close < trendEma)
 
 fadeShort  = close[1] > upper[1] and close <= upper and volSurge[1]
 fadeLong   = close[1] < lower[1] and close >= lower and volSurge[1]
@@ -210,7 +227,7 @@ pIUp = plot(innerUpper, "Upper 1σ", color=color.new(color.gray, 70), style=plot
 pILo = plot(innerLower, "Lower 1σ", color=color.new(color.gray, 70), style=plot.style_circles)
 fill(pUp, pIUp, color=color.new(color.red, 92),   title="Upper Zone")
 fill(pLo, pILo, color=color.new(color.green, 92), title="Lower Zone")
-plot(useEma and modeEff == "Breakout" ? trendEma : na, "Trend EMA", color=color.new(color.blue, 40))
+plot(emaEff and modeEff == "Breakout" ? trendEma : na, "Trend EMA", color=color.new(color.blue, 40))
 
 plot(activeStop,   "Active Stop / Trail", color=color.aqua, style=plot.style_linebr, linewidth=2)
 plot(activeTarget, "Active Target",       color=color.new(color.yellow, 0), style=plot.style_linebr, linewidth=1)
@@ -221,6 +238,16 @@ plotshape(buyNow,     "BUY (open long)",    shape.labelup,   location.belowbar, 
 plotshape(shortNow,   "SHORT (open short)", shape.labeldown, location.abovebar, color.new(color.red, 0),    text="SHORT", textcolor=color.white, size=size.small)
 plotshape(sellLong,   "SELL (close long)",  shape.xcross,    location.abovebar, color.new(color.orange, 0), text="SELL",  textcolor=color.orange, size=size.tiny)
 plotshape(coverShort, "COVER (close short)",shape.xcross,    location.belowbar, color.new(color.aqua, 0),   text="COVER", textcolor=color.aqua, size=size.tiny)
+
+// ─── Candle range forecast (known the moment the candle opens) ─────────────
+fcHigh = open + fcMult * atr[1]
+fcLow  = open - fcMult * atr[1]
+plot(showFc ? fcHigh : na, "Forecast: candle high zone", color=color.new(color.white, 55), style=plot.style_stepline, linewidth=1)
+plot(showFc ? fcLow  : na, "Forecast: candle low zone",  color=color.new(color.white, 55), style=plot.style_stepline, linewidth=1)
+var label fcLbl = na
+if showFc and barstate.islast
+    label.delete(fcLbl)
+    fcLbl := label.new(bar_index + 1, fcHigh, "This candle (~80%):\nHigh below " + str.tostring(fcHigh, format.mintick) + "\nLow above " + str.tostring(fcLow, format.mintick) + "\nDirection: no edge (50/50)", style=label.style_label_left, color=color.new(color.gray, 70), textcolor=color.white, size=size.small)
 
 // ─── Alerts (create one alert: Condition = this script, "Any alert() function call") ──
 entryFreq = earlyMode ? alert.freq_once_per_bar : alert.freq_once_per_bar_close
@@ -234,8 +261,8 @@ if coverShort
     alert("COVER (close short) " + syminfo.ticker + " @ " + str.tostring(close, format.mintick), alert.freq_once_per_bar)
 
 // ─── Live position panel (bottom right) ────────────────────────────────────
-wrongTf = isPreset and timeframe.period != "60"
-checkTxt = wrongTf ? "Preset is for the 1h chart - switch to 1h" : isBtcX ? "Bitcoin: no proven edge - paper trade only" : "OK"
+wrongTf = (isG1 and tf != "60") or (isG15HW and tf != "15")
+checkTxt = wrongTf ? (isG1 ? "Preset is for the 1h chart - switch to 1h" : "Preset is for the 15m chart - switch to 15m") : isG5 ? "5m: no proven edge - paper trade only" : isBtcX ? "Bitcoin: no proven edge - paper trade only" : "OK"
 var table st = table.new(position.bottom_right, 2, 8, bgcolor=color.new(color.black, 20), border_width=1)
 if showStatus and barstate.islast
     ps     = strategy.position_size
@@ -258,7 +285,7 @@ if showStatus and barstate.islast
     table.cell(st, 0, 5, "Preset",    text_color=color.white, text_size=size.small)
     table.cell(st, 1, 5, activePreset + (earlyMode ? " | EARLY" : ""), text_color=color.gray, text_size=size.small)
     table.cell(st, 0, 6, "Backtest",  text_color=color.white, text_size=size.small)
-    table.cell(st, 1, 6, testedTxt,   text_color=isBtcX ? color.orange : color.gray, text_size=size.small)
+    table.cell(st, 1, 6, testedTxt,   text_color=(isBtcX or isG5) ? color.orange : color.gray, text_size=size.small)
     table.cell(st, 0, 7, "Check",     text_color=color.white, text_size=size.small)
     table.cell(st, 1, 7, checkTxt,    text_color=checkTxt == "OK" ? color.gray : color.orange, text_size=size.small)
 
