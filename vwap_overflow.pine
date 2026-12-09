@@ -12,13 +12,15 @@ bandMult    = input.float(2.0, "Outer Band (std dev)", minval=0.5, step=0.25, gr
 volLen      = input.int(20, "Volume Average Length", minval=1, group=gSig)
 volMult     = input.float(1.5, "Volume Surge Multiplier", minval=1.0, step=0.1, group=gSig)
 modeInput   = input.string("Breakout", "Overflow Mode", options=["Breakout", "Fade"], group=gSig,
-     tooltip="Breakout: trade in the direction of an overflow.\nFade: trade the re-entry back inside the band after an overflow.")
+     tooltip="Breakout: trade in the direction of an overflow.\nFade: trade the re-entry back inside the band after an overflow (higher win rate, smaller wins).")
 useTrend    = input.bool(true, "Breakout: require price on the same side of VWAP", group=gSig)
 
 gFilt = "Filters"
 useEma      = input.bool(true, "Breakout: require EMA trend agreement", group=gFilt,
      tooltip="Longs only above the EMA, shorts only below it. Applies to Breakout mode.")
 emaLen      = input.int(200, "Trend EMA Length", minval=2, group=gFilt)
+minAtrPct   = input.float(0.0, "Min Volatility (ATR % of price)", minval=0.0, step=0.05, group=gFilt,
+     tooltip="Skip signals when ATR is smaller than this % of price, so each trade has room to beat fees. 0 = off. On BTC 15m, 0.6 was the only setting that showed promise in testing, but on very few trades.")
 useSession  = input.bool(false, "Only trade inside session window", group=gFilt)
 sessionIn   = input.session("0930-1555", "Session Window (exchange time)", group=gFilt)
 maxTrades   = input.int(3, "Max Entries per VWAP Anchor", minval=1, group=gFilt,
@@ -48,7 +50,9 @@ startDate   = input.time(timestamp("2024-01-01 00:00 +0000"), "Start", group=gTi
 endDate     = input.time(timestamp("2030-01-01 00:00 +0000"), "End", group=gTime)
 inRange     = not useRange or (time >= startDate and time <= endDate)
 
-showTable   = input.bool(true, "Show stats table", group="Display")
+gDisp = "Display"
+showTable   = input.bool(true, "Show backtest stats table", group=gDisp)
+showStatus  = input.bool(true, "Show live position panel", group=gDisp)
 
 // ─── VWAP + bands ──────────────────────────────────────────────────────────
 newSession = timeframe.change("D")
@@ -61,8 +65,10 @@ innerUpper = vwap + (upper - vwap) / bandMult
 innerLower = vwap - (vwap - lower) / bandMult
 
 // ─── Filters ───────────────────────────────────────────────────────────────
+atr       = ta.atr(atrLen)
 trendEma  = ta.ema(close, emaLen)
 inSession = not useSession or not na(time(timeframe.period, sessionIn))
+volOk     = minAtrPct <= 0 or (atr / close * 100) >= minAtrPct
 
 var int entriesThisAnchor = 0
 if newAnchor
@@ -81,26 +87,29 @@ shortBreak = overflowDn and (not useTrend or close < vwap) and (not useEma or cl
 fadeShort  = close[1] > upper[1] and close <= upper and volSurge[1]
 fadeLong   = close[1] < lower[1] and close >= lower and volSurge[1]
 
-okToTrade = inRange and inSession and tradeBudgetOk
+okToTrade = inRange and inSession and tradeBudgetOk and volOk
 longSig   = (modeInput == "Breakout" ? longBreak  : fadeLong)  and okToTrade
 shortSig  = (modeInput == "Breakout" ? shortBreak : fadeShort) and okToTrade
 
 // ─── Strategy execution ────────────────────────────────────────────────────
-atr = ta.atr(atrLen)
-var float entryAtr   = na
-var float extremePx  = na   // best price since entry (high for longs, low for shorts)
-float activeStop     = na   // stop level currently in force (for plotting)
+var float entryAtr  = na
+var float extremePx = na   // best price since entry (high for longs, low for shorts)
+float activeStop    = na   // stop level currently in force
+float activeTarget  = na   // target level currently in force
 
 flat     = strategy.position_size == 0
 canLong  = allowLong  and (flipOnOpp ? strategy.position_size <= 0 : flat)
 canShort = allowShort and (flipOnOpp ? strategy.position_size >= 0 : flat)
 
-if longSig and canLong
+buyNow   = longSig  and canLong
+shortNow = shortSig and canShort
+
+if buyNow
     entryAtr := atr
     entriesThisAnchor += 1
     strategy.entry("Long", strategy.long)
 
-if shortSig and canShort
+if shortNow
     entryAtr := atr
     entriesThisAnchor += 1
     strategy.entry("Short", strategy.short)
@@ -116,7 +125,8 @@ if strategy.position_size > 0
     if useTrail and (extremePx - entryPx) >= trailActive * entryAtr
         stopPx := math.max(stopPx, extremePx - entryAtr * trailMult)
     tpPx = tpMode == "Risk:Reward" ? entryPx + entryAtr * slMult * rrInput : tpMode == "VWAP" ? (vwap > entryPx ? vwap : na) : na
-    activeStop := stopPx
+    activeStop   := stopPx
+    activeTarget := tpPx
     strategy.exit("Long Exit", "Long", stop=stopPx, limit=tpPx)
 
 // Short: mirror image
@@ -127,11 +137,20 @@ if strategy.position_size < 0
     if useTrail and (entryPx - extremePx) >= trailActive * entryAtr
         stopPx := math.min(stopPx, extremePx + entryAtr * trailMult)
     tpPx = tpMode == "Risk:Reward" ? entryPx - entryAtr * slMult * rrInput : tpMode == "VWAP" ? (vwap < entryPx ? vwap : na) : na
-    activeStop := stopPx
+    activeStop   := stopPx
+    activeTarget := tpPx
     strategy.exit("Short Exit", "Short", stop=stopPx, limit=tpPx)
 
 if closeAtEnd and newAnchor
     strategy.close_all(comment="Anchor reset")
+
+// ─── Live action signals ───────────────────────────────────────────────────
+// BUY   = open a long        SELL  = close the long
+// SHORT = open a short       COVER = close the short
+// Entry signals print on the signal bar's close (the order fills at the next bar's open).
+// Exit signals print on the bar where the stop, target, trail or reversal closed the trade.
+sellLong   = strategy.position_size[1] > 0 and strategy.position_size <= 0
+coverShort = strategy.position_size[1] < 0 and strategy.position_size >= 0
 
 // ─── Plots ─────────────────────────────────────────────────────────────────
 plot(vwap, "VWAP", color=color.orange, linewidth=2)
@@ -143,14 +162,48 @@ fill(pUp, pIUp, color=color.new(color.red, 92),   title="Upper Zone")
 fill(pLo, pILo, color=color.new(color.green, 92), title="Lower Zone")
 plot(useEma ? trendEma : na, "Trend EMA", color=color.new(color.blue, 40))
 
-plot(activeStop, "Active Stop / Trail", color=color.aqua, style=plot.style_linebr, linewidth=2)
+plot(activeStop,   "Active Stop / Trail", color=color.aqua, style=plot.style_linebr, linewidth=2)
+plot(activeTarget, "Active Target",       color=color.new(color.yellow, 0), style=plot.style_linebr, linewidth=1)
 
 barcolor(close > upper ? color.lime : close < lower ? color.fuchsia : na, title="Overflow Bars")
 
-plotshape(longSig,  "Long Signal",  shape.triangleup,   location.belowbar, color.lime, size=size.small, text="BUY")
-plotshape(shortSig, "Short Signal", shape.triangledown, location.abovebar, color.red,  size=size.small, text="SELL")
+plotshape(buyNow,     "BUY (open long)",    shape.labelup,   location.belowbar, color.new(color.lime, 0),   text="BUY",   textcolor=color.black, size=size.small)
+plotshape(shortNow,   "SHORT (open short)", shape.labeldown, location.abovebar, color.new(color.red, 0),    text="SHORT", textcolor=color.white, size=size.small)
+plotshape(sellLong,   "SELL (close long)",  shape.xcross,    location.abovebar, color.new(color.orange, 0), text="SELL",  textcolor=color.orange, size=size.tiny)
+plotshape(coverShort, "COVER (close short)",shape.xcross,    location.belowbar, color.new(color.aqua, 0),   text="COVER", textcolor=color.aqua, size=size.tiny)
 
-// ─── Stats table (top right) ───────────────────────────────────────────────
+// ─── Alerts (create one alert: Condition = this script, "Any alert() function call") ──
+if buyNow
+    alert("BUY " + syminfo.ticker + " @ " + str.tostring(close, format.mintick) + " | stop ~" + str.tostring(close - atr * slMult, format.mintick), alert.freq_once_per_bar_close)
+if shortNow
+    alert("SHORT " + syminfo.ticker + " @ " + str.tostring(close, format.mintick) + " | stop ~" + str.tostring(close + atr * slMult, format.mintick), alert.freq_once_per_bar_close)
+if sellLong
+    alert("SELL (close long) " + syminfo.ticker + " @ " + str.tostring(close, format.mintick), alert.freq_once_per_bar_close)
+if coverShort
+    alert("COVER (close short) " + syminfo.ticker + " @ " + str.tostring(close, format.mintick), alert.freq_once_per_bar_close)
+
+// ─── Live position panel (bottom right) ────────────────────────────────────
+var table st = table.new(position.bottom_right, 2, 5, bgcolor=color.new(color.black, 20), border_width=1)
+if showStatus and barstate.islast
+    ps     = strategy.position_size
+    posTxt = ps > 0 ? "LONG" : ps < 0 ? "SHORT" : "FLAT - wait for signal"
+    posCol = ps > 0 ? color.lime : ps < 0 ? color.red : color.gray
+    entTxt = ps != 0 ? str.tostring(strategy.position_avg_price, format.mintick) : "-"
+    stpTxt = na(activeStop) ? "-" : str.tostring(activeStop, format.mintick)
+    tgtTxt = na(activeTarget) ? "-" : str.tostring(activeTarget, format.mintick)
+    pnl    = ps != 0 ? (close - strategy.position_avg_price) / strategy.position_avg_price * 100 * math.sign(ps) : na
+    table.cell(st, 0, 0, "Position",  text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 0, posTxt,      text_color=posCol, text_size=size.small)
+    table.cell(st, 0, 1, "Entry",     text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 1, entTxt,      text_color=color.white, text_size=size.small)
+    table.cell(st, 0, 2, "Stop",      text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 2, stpTxt,      text_color=color.aqua, text_size=size.small)
+    table.cell(st, 0, 3, "Target",    text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 3, tgtTxt,      text_color=color.yellow, text_size=size.small)
+    table.cell(st, 0, 4, "Open P&L",  text_color=color.white, text_size=size.small)
+    table.cell(st, 1, 4, na(pnl) ? "-" : str.tostring(pnl, "#.##") + "%", text_color=na(pnl) ? color.white : pnl >= 0 ? color.lime : color.red, text_size=size.small)
+
+// ─── Backtest stats table (top right) ──────────────────────────────────────
 var table t = table.new(position.top_right, 2, 7, bgcolor=color.new(color.black, 20), border_width=1)
 if showTable and barstate.islast
     closed = strategy.closedtrades
@@ -173,7 +226,3 @@ if showTable and barstate.islast
     table.cell(t, 1, 5, closed > 0 ? str.tostring(strategy.netprofit / closed, "#.##") : "-", text_color=color.white, text_size=size.small)
     table.cell(t, 0, 6, "Equity",         text_color=color.white, text_size=size.small)
     table.cell(t, 1, 6, str.tostring(strategy.equity, "#.##"), text_color=color.white, text_size=size.small)
-
-// ─── Alerts ────────────────────────────────────────────────────────────────
-alertcondition(longSig,  "VWAP Overflow Buy",  "VWAP Overflow: BUY signal on {{ticker}} @ {{close}}")
-alertcondition(shortSig, "VWAP Overflow Sell", "VWAP Overflow: SELL signal on {{ticker}} @ {{close}}")
