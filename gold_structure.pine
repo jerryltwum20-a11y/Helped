@@ -2,7 +2,7 @@
 strategy("Gold Structure Pro - SMC + VWAP + EMA 10/20", shorttitle="GoldSP", overlay=true,
      initial_capital=10000, default_qty_type=strategy.percent_of_equity, default_qty_value=100,
      commission_type=strategy.commission.percent, commission_value=0.01, slippage=2,
-     pyramiding=0, calc_on_every_tick=true, process_orders_on_close=false,
+     margin_long=5, margin_short=5, pyramiding=0, calc_on_every_tick=true, process_orders_on_close=false,
      max_bars_back=500, max_labels_count=500, max_lines_count=500, max_boxes_count=500)
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -355,10 +355,15 @@ f_bias(int len) =>
     vw = ta.vwap(hlc3)
     [t, e1 > e2 ? 1 : -1, close > vw ? 1 : -1]
 
-[t5, e5, v5]       = request.security(syminfo.tickerid, "5", f_bias(swingEff))
-[t15, e15, v15]    = request.security(syminfo.tickerid, "15", f_bias(swingEff))
-[t60, e60, v60]    = request.security(syminfo.tickerid, "60", f_bias(swingEff))
-[t240, e240, v240] = request.security(syminfo.tickerid, "240", f_bias(swingEff))
+// Timeframes below the chart's are skipped (shown as "below chart TF")
+ok5   = timeframe.in_seconds("5") >= timeframe.in_seconds()
+ok15  = timeframe.in_seconds("15") >= timeframe.in_seconds()
+ok60  = timeframe.in_seconds("60") >= timeframe.in_seconds()
+ok240 = timeframe.in_seconds("240") >= timeframe.in_seconds()
+[t5, e5, v5]       = request.security(syminfo.tickerid, ok5 ? "5" : timeframe.period, f_bias(swingEff))
+[t15, e15, v15]    = request.security(syminfo.tickerid, ok15 ? "15" : timeframe.period, f_bias(swingEff))
+[t60, e60, v60]    = request.security(syminfo.tickerid, ok60 ? "60" : timeframe.period, f_bias(swingEff))
+[t240, e240, v240] = request.security(syminfo.tickerid, ok240 ? "240" : timeframe.period, f_bias(swingEff))
 
 f_dir(int x) => x > 0 ? "▲ Bull" : x < 0 ? "▼ Bear" : "-"
 f_dcol(int x) => x > 0 ? color.lime : x < 0 ? color.red : color.gray
@@ -368,13 +373,13 @@ f_col(int s) => s >= 2 ? color.lime : s <= -2 ? color.red : color.gray
 var table bt = table.new(position.top_right, 5, 7, bgcolor=color.new(color.black, 20), border_width=1)
 if barstate.isfirst
     table.merge_cells(bt, 1, 6, 4, 6)
-f_row(int r, string name, int t, int e, int v) =>
-    s = nz(t) + nz(e) + nz(v)
+f_row(int r, string name, int t, int e, int v, bool ok) =>
+    s = ok ? nz(t) + nz(e) + nz(v) : 0
     table.cell(bt, 0, r, name, text_color=color.white, text_size=size.small)
-    table.cell(bt, 1, r, f_dir(nz(t)), text_color=f_dcol(nz(t)), text_size=size.small)
-    table.cell(bt, 2, r, f_dir(nz(e)), text_color=f_dcol(nz(e)), text_size=size.small)
-    table.cell(bt, 3, r, f_dir(nz(v)), text_color=f_dcol(nz(v)), text_size=size.small)
-    table.cell(bt, 4, r, f_txt(s), text_color=color.black, bgcolor=f_col(s), text_size=size.small)
+    table.cell(bt, 1, r, ok ? f_dir(nz(t)) : "below chart TF", text_color=ok ? f_dcol(nz(t)) : color.gray, text_size=size.small)
+    table.cell(bt, 2, r, ok ? f_dir(nz(e)) : "-", text_color=ok ? f_dcol(nz(e)) : color.gray, text_size=size.small)
+    table.cell(bt, 3, r, ok ? f_dir(nz(v)) : "-", text_color=ok ? f_dcol(nz(v)) : color.gray, text_size=size.small)
+    table.cell(bt, 4, r, ok ? f_txt(s) : "-", text_color=color.black, bgcolor=ok ? f_col(s) : color.gray, text_size=size.small)
     s
 
 if showBias and barstate.islast
@@ -383,15 +388,17 @@ if showBias and barstate.islast
     table.cell(bt, 2, 0, "EMA 10/20", text_color=color.white, text_size=size.small)
     table.cell(bt, 3, 0, "VWAP", text_color=color.white, text_size=size.small)
     table.cell(bt, 4, 0, "Bias", text_color=color.white, text_size=size.small)
-    f_row(1, "Chart", trend, emaF > emaS ? 1 : -1, close > vwap ? 1 : -1)
-    s5   = f_row(2, "5m", t5, e5, v5)
-    s15  = f_row(3, "15m", t15, e15, v15)
-    s60  = f_row(4, "1h", t60, e60, v60)
-    s240 = f_row(5, "4h", t240, e240, v240)
+    f_row(1, "Chart", trend, emaF > emaS ? 1 : -1, close > vwap ? 1 : -1, true)
+    s5   = f_row(2, "5m", t5, e5, v5, ok5)
+    s15  = f_row(3, "15m", t15, e15, v15, ok15)
+    s60  = f_row(4, "1h", t60, e60, v60, ok60)
+    s240 = f_row(5, "4h", t240, e240, v240, ok240)
+    nTf   = (ok5 ? 1 : 0) + (ok15 ? 1 : 0) + (ok60 ? 1 : 0) + (ok240 ? 1 : 0)
+    need  = nTf >= 3 ? 3 : nTf
     nBull = (s5 >= 2 ? 1 : 0) + (s15 >= 2 ? 1 : 0) + (s60 >= 2 ? 1 : 0) + (s240 >= 2 ? 1 : 0)
     nBear = (s5 <= -2 ? 1 : 0) + (s15 <= -2 ? 1 : 0) + (s60 <= -2 ? 1 : 0) + (s240 <= -2 ? 1 : 0)
-    overall = nBull >= 3 ? "BULLISH - favour BUYs" : nBear >= 3 ? "BEARISH - favour SELLs" : "MIXED - be careful"
-    ocol    = nBull >= 3 ? color.lime : nBear >= 3 ? color.red : color.gray
+    overall = need > 0 and nBull >= need ? "BULLISH - favour BUYs" : need > 0 and nBear >= need ? "BEARISH - favour SELLs" : "MIXED - be careful"
+    ocol    = need > 0 and nBull >= need ? color.lime : need > 0 and nBear >= need ? color.red : color.gray
     table.cell(bt, 0, 6, "Overall", text_color=color.white, text_size=size.small)
     table.cell(bt, 1, 6, overall, text_color=color.black, bgcolor=ocol, text_size=size.small)
 
