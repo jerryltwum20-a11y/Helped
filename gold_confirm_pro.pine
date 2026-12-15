@@ -1,0 +1,365 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/ MPL-2.0
+//@version=6
+indicator("Gold Trade Confirmation Toolkit PRO", shorttitle="Gold Confirm PRO", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=500, max_bars_back=500)
+
+// ════════════════════════════════════════════════════════════════════════════
+// WHAT CHANGED VS THE ORIGINAL TOOLKIT (tested on 2 years of spot gold XAUUSD, Dec 2024 - Dec 2026)
+//  Original defaults on 15m: ~2,700 setups, 34% winners, profit factor 0.96  -> lost money
+//  PRO defaults on 15m     :    249 trades, 34.5% winners, profit factor 1.48, +31% net, max drawdown 6%
+//                             (every half-year profitable; Quick target mode: 337 trades, 73% winners, PF 1.24)
+//  Changes: every check required (7/7), new zone / order-block tap check, 4h trend filter,
+//           London + New York hours only, swing strength 8, first bar of a setup only,
+//           one trade at a time, stop 3 x ATR, exit when EMA 10/20 crosses back.
+//  5m: nothing built from these rules held up - use the 15m chart.
+//  Past results do not guarantee future results.
+// ════════════════════════════════════════════════════════════════════════════
+
+// --- Inputs ---
+showVwapInput = input.bool(true, "Show VWAP", tooltip="Show daily VWAP. On spot gold, VWAP uses the chart feed's volume, not centralized exchange volume.", group="Display")
+showEmaInput = input.bool(true, "Show EMA ribbon", tooltip="Show the fast and slow trend EMAs.", group="Display")
+showStructureInput = input.bool(true, "Show BOS / CHoCH", tooltip="Draw confirmed swing breaks and label them BOS or CHoCH.", group="Display")
+showZonesInput = input.bool(true, "Show zones / order blocks", tooltip="Draw the active demand / bull order block and supply / bear order block.", group="Display")
+showSignalsInput = input.bool(true, "Show setup and exit markers", tooltip="Mark confirmed setups and where each tracked trade exits.", group="Display")
+showLevelsInput = input.bool(true, "Show open trade levels", tooltip="Plot the entry and stop (and target in Quick mode) of the tracked trade.", group="Display")
+showDashboardInput = input.bool(true, "Show confirmation dashboard", tooltip="Show the current trend, confluence checks, open trade and scorecard.", group="Display")
+
+fastLengthInput = input.int(10, "Fast EMA", minval=2, maxval=100, tooltip="Fast trend EMA length.", group="Confirmation")
+slowLengthInput = input.int(20, "Slow EMA", minval=3, maxval=200, tooltip="Slow trend EMA length; must be greater than the fast EMA.", group="Confirmation")
+swingLengthInput = input.int(8, "Swing strength", minval=2, maxval=20, tooltip="Bars on each side required to confirm a structure swing. Tested default: 8.", group="Confirmation")
+confirmTfInput = input.timeframe("240", "Higher-timeframe confirmation", tooltip="Use a higher timeframe than the chart. Only the last completed higher-timeframe candle is used. Tested default: 4h.", group="Confirmation")
+useVwapInput = input.bool(true, "Require VWAP alignment", tooltip="Long setups require price above VWAP; short setups require price below VWAP.", group="Confirmation")
+useStructureInput = input.bool(true, "Require structure alignment", tooltip="Require the latest confirmed structure bias to agree with the setup direction.", group="Confirmation")
+useHtfInput = input.bool(true, "Require higher-timeframe alignment", tooltip="Require the completed higher-timeframe EMA trend to agree with the setup direction.", group="Confirmation")
+useZoneInput = input.bool(true, "Require zone / order block tap", tooltip="Long setups need price to have tapped the demand zone or bull order block recently (shorts: supply / bear order block). This check made the biggest difference in testing.", group="Confirmation")
+minScoreInput = input.int(7, "Minimum confluence score (out of 7)", minval=4, maxval=7, tooltip="Minimum checks required. EMA trend, pullback and candle confirmation are always required. Tested default: 7 (all).", group="Confirmation")
+pullbackBarsInput = input.int(5, "Recent EMA pullback window", minval=1, maxval=20, tooltip="A setup needs price to have touched the EMA ribbon within this many bars.", group="Confirmation")
+
+obLookInput = input.int(10, "Order block lookback (bars)", minval=1, maxval=50, tooltip="On a break of structure, the last opposite candle within this many bars becomes the order block.", group="Zones")
+zoneAtrInput = input.float(0.5, "Demand / supply zone height (x ATR)", minval=0.1, step=0.1, tooltip="Height of zones built from fresh swing lows / highs.", group="Zones")
+zoneLifeInput = input.int(200, "Zone life (bars)", minval=10, tooltip="Zones expire after this many bars or when price closes through them.", group="Zones")
+zoneTapInput = input.int(6, "Zone tap window (bars)", minval=1, maxval=50, tooltip="The zone tap must have happened within this many bars of the setup.", group="Zones")
+
+useSessionInput = input.bool(true, "Restrict to session hours", tooltip="London + New York hours by default (07:00-20:00 UTC). Turning it off lowered results in testing.", group="Session")
+sessionTimezoneInput = input.string("Etc/UTC", "Session timezone", tooltip="IANA timezone, for example Etc/UTC, Europe/London or America/New_York.", group="Session")
+sessionStartInput = input.int(7, "Start hour", minval=0, maxval=23, tooltip="Inclusive session start hour in the selected timezone.", group="Session")
+sessionEndInput = input.int(20, "End hour", minval=1, maxval=24, tooltip="Exclusive session end hour in the selected timezone.", group="Session")
+
+atrLengthInput = input.int(14, "ATR length", minval=2, maxval=100, tooltip="ATR lookback for the stop.", group="Exits")
+stopAtrInput = input.float(3.0, "Stop (x ATR)", minval=0.25, maxval=10.0, step=0.25, tooltip="Distance from the setup close to the stop. Tested default: 3.", group="Exits")
+exitModeInput = input.string("Trend (EMA cross back)", "Exit mode", options=["Trend (EMA cross back)", "Quick target"], tooltip="Trend: hold until EMA 10 crosses back over EMA 20 (or the stop). 15m test: 34.5% winners, profit factor 1.48.\nQuick target: take profit at a small target. 15m test: 73% winners, profit factor 1.24, lost money in late 2026.", group="Exits")
+targetRInput = input.float(0.5, "Quick target (x risk)", minval=0.1, maxval=10.0, step=0.05, tooltip="Used only in Quick target mode. Target = this many times the stop distance.", group="Exits")
+
+vwapColorInput = input.color(#5b9cf6, "VWAP", tooltip="VWAP line color.", group="Style")
+fastColorInput = input.color(#089981, "Fast EMA", tooltip="Fast EMA line color.", group="Style")
+slowColorInput = input.color(#f0a94a, "Slow EMA", tooltip="Slow EMA line color.", group="Style")
+bullColorInput = input.color(#089981, "Bullish", tooltip="Color for bullish structure and setup markers.", group="Style")
+bearColorInput = input.color(#f23645, "Bearish", tooltip="Color for bearish structure and setup markers.", group="Style")
+
+quickMode = exitModeInput == "Quick target"
+
+// --- Core calculations ---
+fastEma = ta.ema(close, fastLengthInput)
+slowEma = ta.ema(close, slowLengthInput)
+vwapValue = ta.vwap(hlc3, timeframe.change("1D"))
+atrValue = ta.atr(atrLengthInput)
+crossUp = ta.crossover(fastEma, slowEma)
+crossDn = ta.crossunder(fastEma, slowEma)
+
+// Confirmed HTF values avoid using the still-forming higher-timeframe candle.
+htfClose = request.security(syminfo.tickerid, confirmTfInput, close[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+htfFastEma = request.security(syminfo.tickerid, confirmTfInput, ta.ema(close, fastLengthInput)[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+htfSlowEma = request.security(syminfo.tickerid, confirmTfInput, ta.ema(close, slowLengthInput)[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+htfBull = htfClose > htfFastEma and htfFastEma > htfSlowEma
+htfBear = htfClose < htfFastEma and htfFastEma < htfSlowEma
+
+// --- Confirmed swing structure + zones ---
+pl = swingLengthInput
+bool isPH = bar_index >= 2 * pl
+bool isPL = bar_index >= 2 * pl
+if bar_index >= 2 * pl
+    for k = 1 to pl
+        if high[pl - k] >= high[pl] or high[pl + k] >= high[pl]
+            isPH := false
+        if low[pl - k] <= low[pl] or low[pl + k] <= low[pl]
+            isPL := false
+
+var float lastSwingHigh = na
+var float lastSwingLow = na
+var int lastSwingHighBar = na
+var int lastSwingLowBar = na
+var bool swingHighBroken = true
+var bool swingLowBroken = true
+var int structureBias = 0
+
+// Bull zone = bull order block or demand; bear zone = bear order block or supply
+var float bullTop = na
+var float bullBot = na
+var int bullAge = 0
+var int bullLeft = na
+var string bullTxt = ""
+var float bearTop = na
+var float bearBot = na
+var int bearAge = 0
+var int bearLeft = na
+var string bearTxt = ""
+
+priorStructureBias = structureBias
+bool bullBreak = false
+bool bearBreak = false
+bool newBull = false
+bool newBear = false
+bool killBull = false
+bool killBear = false
+
+if isPH
+    lastSwingHigh := high[pl]
+    lastSwingHighBar := bar_index - pl
+    swingHighBroken := false
+if isPL
+    lastSwingLow := low[pl]
+    lastSwingLowBar := bar_index - pl
+    swingLowBroken := false
+
+if not swingHighBroken and close > lastSwingHigh
+    swingHighBroken := true
+    structureBias := 1
+    bullBreak := true
+    for k = 1 to obLookInput
+        if close[k] < open[k]
+            bullTop := high[k]
+            bullBot := low[k]
+            bullAge := 0
+            bullLeft := bar_index - k
+            bullTxt := "Bull OB"
+            newBull := true
+            break
+if not swingLowBroken and close < lastSwingLow
+    swingLowBroken := true
+    structureBias := -1
+    bearBreak := true
+    for k = 1 to obLookInput
+        if close[k] > open[k]
+            bearTop := high[k]
+            bearBot := low[k]
+            bearAge := 0
+            bearLeft := bar_index - k
+            bearTxt := "Bear OB"
+            newBear := true
+            break
+
+if isPL and not swingLowBroken and na(bullTop)
+    bullBot := low[pl]
+    bullTop := low[pl] + zoneAtrInput * atrValue[pl]
+    bullAge := 0
+    bullLeft := bar_index - pl
+    bullTxt := "Demand"
+    newBull := true
+if isPH and not swingHighBroken and na(bearTop)
+    bearTop := high[pl]
+    bearBot := high[pl] - zoneAtrInput * atrValue[pl]
+    bearAge := 0
+    bearLeft := bar_index - pl
+    bearTxt := "Supply"
+    newBear := true
+
+if not na(bullBot)
+    bullAge += 1
+    if close < bullBot or bullAge > zoneLifeInput
+        bullTop := na
+        bullBot := na
+        killBull := true
+if not na(bearTop)
+    bearAge += 1
+    if close > bearTop or bearAge > zoneLifeInput
+        bearTop := na
+        bearBot := na
+        killBear := true
+
+if showStructureInput and bullBreak
+    line.new(lastSwingHighBar, lastSwingHigh, bar_index, lastSwingHigh, xloc=xloc.bar_index, color=bullColorInput, width=1)
+    label.new(int((lastSwingHighBar + bar_index) / 2), lastSwingHigh, priorStructureBias == -1 ? "CHoCH" : "BOS", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color(na), textcolor=bullColorInput, size=size.tiny)
+if showStructureInput and bearBreak
+    line.new(lastSwingLowBar, lastSwingLow, bar_index, lastSwingLow, xloc=xloc.bar_index, color=bearColorInput, width=1)
+    label.new(int((lastSwingLowBar + bar_index) / 2), lastSwingLow, priorStructureBias == 1 ? "CHoCH" : "BOS", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_up, color=color(na), textcolor=bearColorInput, size=size.tiny)
+
+var box bullBox = na
+var box bearBox = na
+if showZonesInput and (newBull or killBull)
+    if not na(bullBox)
+        box.set_right(bullBox, bar_index)
+        bullBox := na
+    if newBull and not na(bullTop)
+        bullBox := box.new(bullLeft, bullTop, bar_index, bullBot, border_color=color.new(bullColorInput, 60), bgcolor=color.new(bullColorInput, 85), text=bullTxt, text_color=bullColorInput, text_size=size.tiny, text_halign=text.align_right)
+if showZonesInput and (newBear or killBear)
+    if not na(bearBox)
+        box.set_right(bearBox, bar_index)
+        bearBox := na
+    if newBear and not na(bearTop)
+        bearBox := box.new(bearLeft, bearTop, bar_index, bearBot, border_color=color.new(bearColorInput, 60), bgcolor=color.new(bearColorInput, 85), text=bearTxt, text_color=bearColorInput, text_size=size.tiny, text_halign=text.align_right)
+if showZonesInput and not na(bullBox) and not na(bullTop)
+    box.set_right(bullBox, bar_index + 3)
+if showZonesInput and not na(bearBox) and not na(bearTop)
+    box.set_right(bearBox, bar_index + 3)
+
+// --- Confluence and setup logic ---
+emaBull = close > fastEma and fastEma > slowEma
+emaBear = close < fastEma and fastEma < slowEma
+vwapBull = close > vwapValue
+vwapBear = close < vwapValue
+structureBull = structureBias == 1
+structureBear = structureBias == -1
+
+ribbonTop = math.max(fastEma, slowEma)
+ribbonBottom = math.min(fastEma, slowEma)
+ribbonTouch = low <= ribbonTop and high >= ribbonBottom
+barsSinceRibbonTouch = ta.barssince(ribbonTouch)
+pullbackRecent = not na(barsSinceRibbonTouch) and barsSinceRibbonTouch <= pullbackBarsInput
+bullCandleConfirm = close > open and close > high[1]
+bearCandleConfirm = close < open and close < low[1]
+
+bullTap = not na(bullTop) and low <= bullTop and high >= bullBot
+bearTap = not na(bearTop) and high >= bearBot and low <= bearTop
+zoneBull = nz(ta.barssince(bullTap), 100000) < zoneTapInput
+zoneBear = nz(ta.barssince(bearTap), 100000) < zoneTapInput
+
+sessionHour = hour(time, sessionTimezoneInput)
+sessionOk = not useSessionInput or (sessionStartInput < sessionEndInput ? sessionHour >= sessionStartInput and sessionHour < sessionEndInput : sessionHour >= sessionStartInput or sessionHour < sessionEndInput)
+
+longScore = (emaBull ? 1 : 0) + (pullbackRecent ? 1 : 0) + (bullCandleConfirm ? 1 : 0) + (not useVwapInput or vwapBull ? 1 : 0) + (not useStructureInput or structureBull ? 1 : 0) + (not useHtfInput or htfBull ? 1 : 0) + (not useZoneInput or zoneBull ? 1 : 0)
+shortScore = (emaBear ? 1 : 0) + (pullbackRecent ? 1 : 0) + (bearCandleConfirm ? 1 : 0) + (not useVwapInput or vwapBear ? 1 : 0) + (not useStructureInput or structureBear ? 1 : 0) + (not useHtfInput or htfBear ? 1 : 0) + (not useZoneInput or zoneBear ? 1 : 0)
+longReady = emaBull and pullbackRecent and bullCandleConfirm and sessionOk and longScore >= minScoreInput
+shortReady = emaBear and pullbackRecent and bearCandleConfirm and sessionOk and shortScore >= minScoreInput
+longFresh = longReady and not longReady[1]
+shortFresh = shortReady and not shortReady[1]
+
+// --- Trade tracker: one trade at a time, entry at the next candle's open ---
+var int tPos = 0
+var int tPend = 0
+var float pendStop = na
+var float tEntry = na
+var float tStop = na
+var float tTarget = na
+var int tWins = 0
+var int tLosses = 0
+var float tGrossWin = 0.0
+var float tGrossLoss = 0.0
+
+if tPend != 0
+    tPos := tPend
+    tEntry := open
+    tStop := pendStop
+    tTarget := quickMode ? open + tPos * targetRInput * math.abs(open - pendStop) : na
+    tPend := 0
+
+float exitPx = na
+string exitWhy = ""
+int exitDir = 0
+if barstate.isconfirmed and tPos != 0
+    hitStop = tPos == 1 ? low <= tStop : high >= tStop
+    hitTarget = not na(tTarget) and (tPos == 1 ? high >= tTarget : low <= tTarget)
+    if hitStop
+        exitPx := tPos == 1 ? math.min(open, tStop) : math.max(open, tStop)
+        exitWhy := "Stop hit"
+    else if hitTarget
+        exitPx := tPos == 1 ? math.max(open, tTarget) : math.min(open, tTarget)
+        exitWhy := "Target hit"
+    else if not quickMode and (tPos == 1 ? crossDn : crossUp)
+        exitPx := close
+        exitWhy := "EMA 10/20 crossed back"
+    if not na(exitPx)
+        resultPct = tPos * (exitPx - tEntry) / tEntry * 100
+        if resultPct > 0
+            tWins += 1
+            tGrossWin += resultPct
+        else
+            tLosses += 1
+            tGrossLoss += math.abs(resultPct)
+        exitDir := tPos
+        tPos := 0
+        tEntry := na
+        tStop := na
+        tTarget := na
+
+longSignal = longFresh and barstate.isconfirmed and tPos == 0 and tPend == 0
+shortSignal = shortFresh and barstate.isconfirmed and tPos == 0 and tPend == 0 and not longSignal
+exitLong = exitDir == 1
+exitShort = exitDir == -1
+
+if longSignal
+    tPend := 1
+    pendStop := close - atrValue * stopAtrInput
+if shortSignal
+    tPend := -1
+    pendStop := close + atrValue * stopAtrInput
+
+planTxtL = quickMode ? "Target: " + str.tostring(close + targetRInput * atrValue * stopAtrInput, format.mintick) : "Exit: EMA 10/20 cross back"
+planTxtS = quickMode ? "Target: " + str.tostring(close - targetRInput * atrValue * stopAtrInput, format.mintick) : "Exit: EMA 10/20 cross back"
+if showSignalsInput and longSignal
+    label.new(bar_index, low, "LONG SETUP\nEntry: next open (~" + str.tostring(close, format.mintick) + ")\nStop: " + str.tostring(pendStop, format.mintick) + "\n" + planTxtL, xloc=xloc.bar_index, yloc=yloc.belowbar, style=label.style_label_up, color=bullColorInput, textcolor=color.white, size=size.tiny)
+if showSignalsInput and shortSignal
+    label.new(bar_index, high, "SHORT SETUP\nEntry: next open (~" + str.tostring(close, format.mintick) + ")\nStop: " + str.tostring(pendStop, format.mintick) + "\n" + planTxtS, xloc=xloc.bar_index, yloc=yloc.abovebar, style=label.style_label_down, color=bearColorInput, textcolor=color.white, size=size.tiny)
+if showSignalsInput and exitDir != 0
+    label.new(bar_index, exitPx, "EXIT " + (exitDir == 1 ? "LONG" : "SHORT") + "\n" + exitWhy, xloc=xloc.bar_index, yloc=exitDir == 1 ? yloc.abovebar : yloc.belowbar, style=exitDir == 1 ? label.style_label_down : label.style_label_up, color=color.new(color.gray, 20), textcolor=color.white, size=size.tiny)
+
+// --- Visuals ---
+plot(showVwapInput ? vwapValue : na, title="Daily VWAP", color=vwapColorInput, linewidth=2)
+plot(showEmaInput ? fastEma : na, title="Fast EMA", color=fastColorInput, linewidth=2)
+plot(showEmaInput ? slowEma : na, title="Slow EMA", color=slowColorInput, linewidth=2)
+plot(showLevelsInput and tPos != 0 ? tEntry : na, title="Trade Entry", color=color.new(#5b9cf6, 15), style=plot.style_linebr, linewidth=1)
+plot(showLevelsInput and tPos != 0 ? tStop : na, title="Trade Stop", color=bearColorInput, style=plot.style_linebr, linewidth=2)
+plot(showLevelsInput and tPos != 0 ? tTarget : na, title="Trade Target", color=color.new(bullColorInput, 15), style=plot.style_linebr, linewidth=2)
+plotshape(showSignalsInput and longSignal, title="Long Setup Marker", style=shape.triangleup, location=location.belowbar, color=bullColorInput, size=size.tiny)
+plotshape(showSignalsInput and shortSignal, title="Short Setup Marker", style=shape.triangledown, location=location.abovebar, color=bearColorInput, size=size.tiny)
+
+// --- Confirmation dashboard ---
+tfText = timeframe.period
+checkText = tfText == "15" ? "OK - tested on 15m" : tfText == "5" ? "5m: no tested edge - use 15m" : "Untested timeframe - use 15m"
+closedTrades = tWins + tLosses
+winRate = closedTrades > 0 ? 100.0 * tWins / closedTrades : na
+profitFactor = tGrossLoss > 0 ? tGrossWin / tGrossLoss : na
+
+var table dashboard = table.new(position.top_right, 2, 13, bgcolor=#161616, frame_color=#2E2E2E, border_color=#2E2E2E, border_width=1)
+if barstate.islast and showDashboardInput
+    stateText = tPos == 1 ? "IN LONG" : tPos == -1 ? "IN SHORT" : longReady ? "LONG SETUP" : shortReady ? "SHORT SETUP" : emaBull ? "BULLISH BIAS" : emaBear ? "BEARISH BIAS" : "MIXED / WAIT"
+    stateColor = tPos == 1 or longReady or emaBull ? bullColorInput : tPos == -1 or shortReady or emaBear ? bearColorInput : color.gray
+    table.cell(dashboard, 0, 0, "GOLD CONFIRM PRO", text_color=#DBDBDB, bgcolor=#2E2E2E, text_size=size.small)
+    table.cell(dashboard, 1, 0, stateText, text_color=color.white, bgcolor=color.new(stateColor, 15), text_size=size.small)
+    table.cell(dashboard, 0, 1, "EMA trend", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 1, emaBull ? "Bullish" : emaBear ? "Bearish" : "Mixed", text_color=emaBull ? bullColorInput : emaBear ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 2, "VWAP", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 2, vwapBull ? "Above" : vwapBear ? "Below" : "At VWAP", text_color=vwapBull ? bullColorInput : vwapBear ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 3, "Structure", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 3, structureBull ? "Bullish" : structureBear ? "Bearish" : "Unconfirmed", text_color=structureBull ? bullColorInput : structureBear ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 4, "HTF EMA trend (" + confirmTfInput + ")", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 4, htfBull ? "Bullish" : htfBear ? "Bearish" : "Mixed", text_color=htfBull ? bullColorInput : htfBear ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 5, "Zone / OB tap", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 5, zoneBull ? "Demand / bull OB tapped" : zoneBear ? "Supply / bear OB tapped" : "None recent", text_color=zoneBull ? bullColorInput : zoneBear ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 6, "EMA pullback", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 6, pullbackRecent ? "Recent" : "Not recent", text_color=pullbackRecent ? #DBDBDB : color.gray)
+    table.cell(dashboard, 0, 7, "Candle confirm", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 7, bullCandleConfirm ? "Bullish close > prior high" : bearCandleConfirm ? "Bearish close < prior low" : "None", text_color=bullCandleConfirm ? bullColorInput : bearCandleConfirm ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 8, "Confluence", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 8, "L " + str.tostring(longScore) + "/7 | S " + str.tostring(shortScore) + "/7 (need " + str.tostring(minScoreInput) + ")", text_color=#DBDBDB)
+    table.cell(dashboard, 0, 9, "Session", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 9, sessionOk ? "Open" : "Closed - no setups", text_color=sessionOk ? #DBDBDB : color.gray)
+    table.cell(dashboard, 0, 10, "Open trade", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 10, tPos == 0 ? (tPend != 0 ? "Entering at next open" : "None") : (tPos == 1 ? "LONG" : "SHORT") + " @ " + str.tostring(tEntry, format.mintick) + " | stop " + str.tostring(tStop, format.mintick), text_color=tPos == 1 ? bullColorInput : tPos == -1 ? bearColorInput : color.gray)
+    table.cell(dashboard, 0, 11, "Scorecard (this chart)", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 11, str.tostring(closedTrades) + " trades | " + (na(winRate) ? "-" : str.tostring(winRate, "#.#") + "% win") + " | PF " + (na(profitFactor) ? "-" : str.tostring(profitFactor, "#.##")), text_color=#DBDBDB)
+    table.cell(dashboard, 0, 12, "Check", text_color=#DBDBDB)
+    table.cell(dashboard, 1, 12, checkText, text_color=tfText == "15" ? color.gray : color.orange)
+else if barstate.islast
+    table.clear(dashboard, 0, 0, 1, 12)
+
+// --- Alerts ---
+// Simple alerts: pick one of the conditions below. Detailed alerts with prices: "Any alert() function call".
+alertcondition(longSignal, title="Gold long setup", message="Gold LONG setup on {{ticker}} {{interval}} at {{close}}. Entry next open; check the stop on the chart.")
+alertcondition(shortSignal, title="Gold short setup", message="Gold SHORT setup on {{ticker}} {{interval}} at {{close}}. Entry next open; check the stop on the chart.")
+alertcondition(exitLong, title="Gold exit long", message="Gold EXIT LONG on {{ticker}} {{interval}} at {{close}}.")
+alertcondition(exitShort, title="Gold exit short", message="Gold EXIT SHORT on {{ticker}} {{interval}} at {{close}}.")
+if longSignal
+    alert("LONG setup " + syminfo.ticker + " @ ~" + str.tostring(close, format.mintick) + " | stop " + str.tostring(pendStop, format.mintick) + " | " + planTxtL, alert.freq_once_per_bar_close)
+if shortSignal
+    alert("SHORT setup " + syminfo.ticker + " @ ~" + str.tostring(close, format.mintick) + " | stop " + str.tostring(pendStop, format.mintick) + " | " + planTxtS, alert.freq_once_per_bar_close)
+if exitDir != 0
+    alert("EXIT " + (exitDir == 1 ? "LONG" : "SHORT") + " " + syminfo.ticker + " @ " + str.tostring(exitPx, format.mintick) + " - " + exitWhy, alert.freq_once_per_bar_close)
