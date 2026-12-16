@@ -1,0 +1,425 @@
+{
+ "title": "Your Day as an Ant",
+ "chapters": [
+  {
+   "title": "1. Six Legs and a Busy Morning",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "nest",
+     "visual": "A sunrise appears above a grassy hill. The camera travels underground through winding tunnels to a sleeping six-legged stick ant with a tiny blue headband.",
+     "narration": "You are an ant. Your name is Pip. You have six legs, two antennae, and absolutely no idea where you left your breakfast."
+    },
+    {
+     "dur": 10,
+     "scene": "nest",
+     "visual": "Pip stretches all six legs simultaneously, accidentally poking three neighboring ants. A large cartoon clock displays dawn.",
+     "narration": "You stretch your legs. All six of them. Unfortunately, three of your sisters are sleeping nearby. Well, they were sleeping a moment ago."
+    },
+    {
+     "dur": 10,
+     "scene": "nest",
+     "visual": "The camera zooms out to reveal dozens of underground chambers filled with identical stick ants carrying eggs, digging tunnels, and grooming themselves.",
+     "narration": "Your home is an enormous underground city. Thousands of ants live here, and almost every single one of them is your sister."
+    },
+    {
+     "dur": 10,
+     "scene": "nest",
+     "visual": "A cheerful ant with a red dot on her forehead approaches. Dot taps Pip's antennae. Tiny animated symbols pop between their heads.",
+     "narration": "Meet Dot. She's your best friend, your biggest rival, and somehow always awake before you. She gives your antennae a friendly little tap."
+    },
+    {
+     "dur": 10,
+     "scene": "nest",
+     "visual": "Pip attempts to lift an enormous round pebble blocking the tunnel. His legs wobble. Dot casually walks around it.",
+     "narration": "You decide to impress her by lifting a giant pebble. Your legs shake. The pebble stays exactly where it was. Excellent start, Pip."
+    }
+   ]
+  },
+  {
+   "title": "2. An Audience with the Queen",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "queen",
+     "visual": "Pip and Dot enter a spacious underground chamber. A much larger stick ant with an enormous oval abdomen sits surrounded by workers.",
+     "narration": "Before heading outside, you pass the most important room in the nest. Inside lives your mother. She's also the queen of this entire colony."
+    },
+    {
+     "dur": 10,
+     "scene": "queen",
+     "visual": "Pip imagines the queen wearing a golden crown and sitting on a throne. The fantasy pops like a bubble, revealing her laying eggs.",
+     "narration": "You might expect a golden crown, a fancy throne, and someone delivering royal sandwiches. Instead, the queen spends most of her time laying eggs."
+    },
+    {
+     "dur": 10,
+     "scene": "queen",
+     "visual": "Small white eggs appear behind the queen. A line of workers carefully collects them. A cartoon counter spins rapidly upward.",
+     "narration": "Depending on the species, an ant queen can lay hundreds or even thousands of eggs daily. Imagine remembering that many birthdays every single year."
+    },
+    {
+     "dur": 10,
+     "scene": "queen",
+     "visual": "Workers groom the queen and carry eggs toward neighboring chambers. Pip waves while the queen calmly continues working.",
+     "narration": "She doesn't give you orders or plan your adventures. Workers organize much of colony life themselves, using chemical signals and information from one another."
+    },
+    {
+     "dur": 10,
+     "scene": "queen",
+     "visual": "Pip tries to carry five eggs stacked vertically. The tower sways. Dot catches four eggs and leaves Pip holding one.",
+     "narration": "You offer to carry five eggs at once. Dot suggests starting with one. That's probably wise. Your little sisters haven't even hatched yet."
+    }
+   ]
+  },
+  {
+   "title": "3. Your First Real Assignment",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "tunnel",
+     "visual": "A wide tunnel branches into chambers. Simple floating icons show a shovel, a baby ant, a shield, and a piece of food.",
+     "narration": "Everywhere you look, workers are busy. Some dig tunnels. Others clean chambers, care for babies, guard entrances, or search for something delicious to eat."
+    },
+    {
+     "dur": 10,
+     "scene": "tunnel",
+     "visual": "A short montage shows a younger Pip cleaning white larvae, moving eggs, and falling asleep beside a nursery chamber.",
+     "narration": "When you were younger, you helped inside the nest. In many ant species, workers take on riskier outdoor jobs as they grow older."
+    },
+    {
+     "dur": 10,
+     "scene": "tunnel",
+     "visual": "An experienced worker enters carrying a tiny seed. She touches antennae with Pip and Dot. A food icon appears above them.",
+     "narration": "Today, returning workers bring news of food outside. You pick up their chemical signals. Suddenly, joining the search seems like a very good idea."
+    },
+    {
+     "dur": 10,
+     "scene": "tunnel",
+     "visual": "Pip stands proudly with four legs planted and two raised triumphantly. Dot stretches like an athlete beside a tunnel leading upward.",
+     "narration": "Congratulations, Pip. You're going foraging. Your mission is simple. Find food, bring it home, and try extremely hard to avoid becoming somebody else's lunch."
+    },
+    {
+     "dur": 10,
+     "scene": "tunnel",
+     "visual": "Dot draws a starting line in the dirt. Pip tries lifting an enormous twig as expedition equipment. Dot races ahead empty-handed.",
+     "narration": "Dot challenges you to find the biggest meal. You grab a helpful walking stick. Unfortunately, it's approximately the size of a telephone pole."
+    }
+   ]
+  },
+  {
+   "title": "4. Welcome to the Giant World",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "outside",
+     "visual": "Pip emerges into bright sunlight. Towering blades of grass surround him. The camera tilts dramatically upward along a single enormous green blade.",
+     "narration": "You climb through the entrance and step into another universe. The grass is a forest. A flower is a skyscraper. Everything is ridiculously enormous."
+    },
+    {
+     "dur": 10,
+     "scene": "outside",
+     "visual": "Pip examines his reflection in a huge transparent dewdrop. His reflected head becomes comically distorted. Dot snickers behind him.",
+     "narration": "Even a single drop of morning dew looks like a swimming pool. You admire your reflection. Wow. Your head looks especially handsome and enormous."
+    },
+    {
+     "dur": 10,
+     "scene": "outside",
+     "visual": "A massive sneaker descends nearby. Pip and Dot tumble backward as the ground shakes. A deep footprint remains beside them.",
+     "narration": "Then the entire planet shakes. A human walks past without noticing you. Congratulations again. You've just survived your first encounter with a moving mountain."
+    },
+    {
+     "dur": 10,
+     "scene": "outside",
+     "visual": "Pip lifts a small seed. A simple comparison diagram shows an ant carrying a load beside a human lifting several tiny cartoon cars.",
+     "narration": "Luckily, you're surprisingly strong. Depending on their species and the task, ants can carry loads roughly ten to fifty times their own body weight."
+    },
+    {
+     "dur": 10,
+     "scene": "outside",
+     "visual": "Pip confidently approaches an enormous fallen apple. He strains beneath it while Dot measures the apple with a tiny imaginary ruler.",
+     "narration": "Naturally, you immediately attempt to lift an entire apple. Nothing happens. Apparently, being incredibly strong still comes with a few extremely annoying limitations."
+    }
+   ]
+  },
+  {
+   "title": "5. The Invisible Highway",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "trail",
+     "visual": "Dot lowers her antennae toward the ground. A glowing dotted yellow line becomes visible, winding between stones and towering grass stems.",
+     "narration": "Dot suddenly stops. Her antennae twitch. You smell something interesting on the ground. It's a message left behind by another worker from your colony."
+    },
+    {
+     "dur": 10,
+     "scene": "trail",
+     "visual": "A returning ant walks across the screen, occasionally lowering her abdomen and leaving glowing yellow marks. Pip examines the marks closely.",
+     "narration": "These chemical messages are called pheromones. Many ants leave scent trails that help their sisters find food and follow a route back home."
+    },
+    {
+     "dur": 10,
+     "scene": "trail",
+     "visual": "Pip follows the glowing trail around a rock. A cartoon navigation arrow appears above him, spinning briefly before pointing forward.",
+     "narration": "Think of it as a road you can smell. No signs. No maps. Just two excellent antennae and a ground covered in tiny messages."
+    },
+    {
+     "dur": 10,
+     "scene": "trail",
+     "visual": "A fork appears. One scent line is faint and another bright. Several workers reinforce the brighter route as a clock spins forward.",
+     "narration": "When workers discover good food, they can reinforce the trail. More ants follow it. Meanwhile, unused trails gradually fade as the chemicals disappear."
+    },
+    {
+     "dur": 10,
+     "scene": "trail",
+     "visual": "Pip follows a looping section around a mushroom twice. Dot gently grabs his leg and points toward a distant golden object.",
+     "narration": "You follow one particularly interesting smell around a mushroom. Twice. Dot finally points ahead. Something golden is glowing beneath a distant wooden picnic bench."
+    }
+   ]
+  },
+  {
+   "title": "6. The Greatest Crumb Ever Discovered",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "crumb",
+     "visual": "A gigantic golden biscuit crumb sits beneath the bench. Radiating lines and sparkles surround it. Pip and Dot stare with enormous round eyes.",
+     "narration": "There it is. The greatest discovery of your entire life. A biscuit crumb so enormous that your colony could enjoy a magnificent feast tonight."
+    },
+    {
+     "dur": 10,
+     "scene": "crumb",
+     "visual": "Pip circles the crumb like an explorer surveying a mountain. Dot bites off a manageable corner and balances it above her head.",
+     "narration": "Dot immediately breaks off a sensible little piece. You examine the remaining mountain. Remember that competition? This is your chance to make history."
+    },
+    {
+     "dur": 10,
+     "scene": "crumb",
+     "visual": "Pip grips the entire crumb with his jaws. His six legs dig trenches in the dirt. A progress meter advances one tiny notch.",
+     "narration": "You grab the whole crumb with your powerful jaws. You pull. You push. You make a deeply impressive noise. It moves approximately one millimeter."
+    },
+    {
+     "dur": 10,
+     "scene": "crumb",
+     "visual": "Dot applauds with two legs. Pip proudly plants a tiny leaf flag on the crumb. Several nearby ants approach along the scent trail.",
+     "narration": "Dot looks impressed. Or possibly concerned. You can't tell. Either way, you've discovered that some meals require considerably more than six little legs."
+    },
+    {
+     "dur": 10,
+     "scene": "crumb",
+     "visual": "Pip leaves a glowing scent trail toward other workers. Together they break the crumb into chunks. Eight black dots appear in the shadows.",
+     "narration": "You help mark the route and recruit more workers. Together, you start dividing the treasure. Unfortunately, something nearby has also noticed that lunch has arrived."
+    }
+   ]
+  },
+  {
+   "title": "7. Eight Legs Are Two Too Many",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "spider",
+     "visual": "Eight large eyes open beneath a curled brown leaf. A cartoon jumping spider slowly emerges behind Pip, who is struggling with a crumb chunk.",
+     "narration": "You hear a tiny rustle. Behind you stands a creature with eight legs, enormous eyes, and absolutely no interest in eating delicious biscuit crumbs."
+    },
+    {
+     "dur": 10,
+     "scene": "spider",
+     "visual": "The spider crouches and focuses its enormous front eyes on Pip. A dotted arc illustrates its intended jump. Pip slowly turns around.",
+     "narration": "It's a jumping spider. These hunters have excellent eyesight and can leap several times their own body length. Right now, you're standing on the menu."
+    },
+    {
+     "dur": 10,
+     "scene": "spider",
+     "visual": "Dot releases a burst of orange scent symbols. Nearby ants scatter. The spider jumps, landing where Pip stood a moment earlier.",
+     "narration": "Dot releases an alarm pheromone. You catch the warning just in time. The spider jumps. You dive sideways. Six legs have never moved so quickly."
+    },
+    {
+     "dur": 10,
+     "scene": "spider",
+     "visual": "Pip runs while dragging a crumb twice his size. Dot points urgently at it. Pip reluctantly releases it and accelerates into a narrow crack.",
+     "narration": "You're still dragging your enormous piece of biscuit. Dot gives you a look. Fine. You drop it and squeeze into a narrow crack between stones."
+    },
+    {
+     "dur": 10,
+     "scene": "spider",
+     "visual": "The spider attempts to enter the crack, gives up, and walks away. Pip hugs Dot. A huge raindrop splashes across the opening.",
+     "narration": "The spider can't squeeze inside. You're safe. You thank Dot with a gentle antenna tap. Then something cold and enormous crashes down beside your head."
+    }
+   ]
+  },
+  {
+   "title": "8. The Sky Is Falling",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "rain",
+     "visual": "Dark clouds gather overhead. Huge blue raindrops strike the soil like falling boulders. Pip and Dot shelter beneath a curved leaf.",
+     "narration": "Rain. To a human, it's a slightly inconvenient afternoon shower. To you, it's thousands of enormous water bombs falling directly out of the sky."
+    },
+    {
+     "dur": 10,
+     "scene": "rain",
+     "visual": "Tiny puddles rapidly merge into a flowing stream. Water washes away the glowing yellow scent trail and carries small twigs downstream.",
+     "narration": "Water rushes between the stones. Your familiar path disappears beneath a muddy stream. The carefully marked scent trail becomes much harder for you to follow."
+    },
+    {
+     "dur": 10,
+     "scene": "rain",
+     "visual": "Pip reaches toward floating biscuit pieces. Dot pulls him backward as a rushing wave carries the largest chunk around a bend.",
+     "narration": "Your precious biscuit starts floating away. You consider rescuing it. Dot reminds you, using extremely urgent antenna movements, that you are terrible at swimming."
+    },
+    {
+     "dur": 10,
+     "scene": "rain",
+     "visual": "Several workers huddle on a raised patch of dirt. Across the widening stream, other ants wave from the path leading toward the nest.",
+     "narration": "You scramble onto higher ground with several sisters. Home is just across the water. Unfortunately, the tiny stream now looks like an entire ocean."
+    },
+    {
+     "dur": 10,
+     "scene": "rain",
+     "visual": "Pip grabs a massive fallen branch and tries positioning it across the stream. It rolls backward. Dot studies the nearby workers thoughtfully.",
+     "narration": "You attempt to build a bridge using a gigantic branch. The branch disagrees. Dot looks at you, then at your sisters. She has an idea."
+    }
+   ]
+  },
+  {
+   "title": "9. A Bridge Made of Friends",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "bridge",
+     "visual": "The rain slows. A narrow gap separates two raised banks. Dot grips a grass root while another worker holds onto her legs.",
+     "narration": "Some ants, especially army ants, can make living bridges by linking their bodies together. Today, your little team is going to try something similar."
+    },
+    {
+     "dur": 10,
+     "scene": "bridge",
+     "visual": "Workers carefully join the chain one by one. Pip watches the growing bridge extend over the narrowest section of rushing water.",
+     "narration": "Dot anchors herself to a sturdy root. Another worker grabs hold. Then another. Slowly, a chain of tiny bodies stretches across the muddy gap."
+    },
+    {
+     "dur": 10,
+     "scene": "bridge",
+     "visual": "Pip joins the end of the chain. He stretches dramatically toward the opposite bank while workers on the far side extend their legs.",
+     "narration": "Now it's your turn. You grip your sister's legs and stretch toward the opposite bank. Almost there. Just a little farther. You've got this, Pip."
+    },
+    {
+     "dur": 10,
+     "scene": "bridge",
+     "visual": "Pip catches a worker's outstretched legs. The bridge becomes secure. Other workers carefully cross while carrying salvaged pieces of the golden crumb.",
+     "narration": "You catch another worker's foot. The bridge holds! Your sisters hurry across, carrying the remaining food. For once, you're helping carry something absolutely enormous."
+    },
+    {
+     "dur": 10,
+     "scene": "bridge",
+     "visual": "As the water subsides, the bridge shortens from one end. Workers help Dot onto dry land. Pip and Dot exchange a six-legged celebration.",
+     "narration": "As the water drops, you help everyone back onto solid ground. Dot bumps your antennae proudly. Together, you've carried something much bigger than a biscuit."
+    }
+   ]
+  },
+  {
+   "title": "10. The Long Road Home",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "return",
+     "visual": "Warm afternoon sunlight breaks through clouds. Pip, Dot, and several workers gather beside a large biscuit fragment caught against a grass stem.",
+     "narration": "The clouds finally clear. Beneath a bent blade of grass, you discover a surviving piece of biscuit. It's huge. You know exactly what to do."
+    },
+    {
+     "dur": 10,
+     "scene": "return",
+     "visual": "Pip prepares his familiar lifting pose. Dot raises an eyebrow. Pip pauses, smiles, and waves five nearby workers over to help.",
+     "narration": "You bend your legs. You open your jaws. Dot prepares for another disaster. Then you surprise her by asking five other workers to join you."
+    },
+    {
+     "dur": 10,
+     "scene": "return",
+     "visual": "Six ants lift the crumb together. They briefly pull in different directions before coordinating and marching forward beneath their giant golden cargo.",
+     "narration": "Together, you lift the crumb. At first, everybody pulls in different directions. Then your movements become coordinated, and the enormous treasure finally starts moving home."
+    },
+    {
+     "dur": 10,
+     "scene": "return",
+     "visual": "The group passes the familiar mushroom and giant footprint. Returning workers lay fresh yellow scent marks toward the colony entrance.",
+     "narration": "You recognize the mushroom and that enormous footprint. Nearby workers are laying fresh scent trails. Little by little, the familiar route home becomes clear again."
+    },
+    {
+     "dur": 10,
+     "scene": "return",
+     "visual": "The ant team reaches the nest entrance at sunset. The crumb is wider than the opening. Pip and Dot stare at each other.",
+     "narration": "At sunset, you finally reach the nest. Victory! There's just one tiny problem. Your magnificent biscuit is approximately twice as wide as the front door."
+    }
+   ]
+  },
+  {
+   "title": "11. Dinner for Thousands",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "feeding",
+     "visual": "Workers break the giant crumb into smaller golden pieces. Pip carries one through the entrance while Dot supervises with a satisfied expression.",
+     "narration": "This time, you break the biscuit into smaller pieces immediately. Dot looks delighted. Apparently, surviving a spider and a flood has taught you something useful."
+    },
+    {
+     "dur": 10,
+     "scene": "feeding",
+     "visual": "Inside the nest, workers distribute food among chambers. Pip drinks a tiny sweet droplet from a food source beside the biscuit pieces.",
+     "narration": "Inside, workers sort the food. Some pieces go toward the nursery. You also collect some sweet liquid, storing it in a special internal pouch."
+    },
+    {
+     "dur": 10,
+     "scene": "feeding",
+     "visual": "A simple transparent diagram shows Pip's body with a small golden storage pouch labeled crop. Arrows distinguish stored liquid from his own digestion.",
+     "narration": "It's called a crop, sometimes nicknamed a social stomach. It allows you to transport liquid food and share it with hungry members of your colony."
+    },
+    {
+     "dur": 10,
+     "scene": "feeding",
+     "visual": "Pip touches mouths with another worker. A tiny golden droplet passes between them. The word trophallaxis appears above their heads in large letters.",
+     "narration": "You pass a little liquid directly into another ant's mouth. Scientists call this trophallaxis. You call it dinner delivery, with absolutely no expensive service fees."
+    },
+    {
+     "dur": 10,
+     "scene": "feeding",
+     "visual": "A nurse feeds a tiny curved white larva. Its belly turns golden. Pip watches beside Dot as the nursery fills with happy movement.",
+     "narration": "A nurse helps feed a hungry larva using food brought home today. You watch its tiny belly fill. Suddenly, that exhausting journey feels completely worthwhile."
+    }
+   ]
+  },
+  {
+   "title": "12. Small Ant, Big Day",
+   "shots": [
+    {
+     "dur": 10,
+     "scene": "night",
+     "visual": "The camera rises above the nest. Stars appear over the quiet picnic bench. A small remaining biscuit crumb sits beneath the moonlight.",
+     "narration": "Night settles over the garden. Somewhere above you, a human probably wonders what happened to their biscuit. Down here, nobody has any complaints about dinner."
+    },
+    {
+     "dur": 10,
+     "scene": "night",
+     "visual": "Pip and Dot walk through softly lit underground chambers. Some workers rest while others clean tunnels, tend eggs, and guard the entrance.",
+     "narration": "Your colony never completely shuts down. Different workers rest at different times. While some sisters sleep, others keep the nest running through the dark hours."
+    },
+    {
+     "dur": 10,
+     "scene": "night",
+     "visual": "Dot presents Pip with a tiny biscuit fragment. A playful scoreboard appears above them. Both names receive a golden trophy doodle.",
+     "narration": "Dot offers you the last little piece of biscuit. So, who won your competition? You both found the biggest meal. You decide it's a tie."
+    },
+    {
+     "dur": 10,
+     "scene": "night",
+     "visual": "Pip notices an enormous leaf beside the sleeping chamber. He attempts to lift it as a blanket. Dot joins him, and together they succeed.",
+     "narration": "You find a giant leaf and try lifting it over yourself like a blanket. It's too heavy, obviously. Then Dot quietly takes the other side."
+    },
+    {
+     "dur": 10,
+     "scene": "night",
+     "visual": "Pip and Dot curl up beneath the leaf. The camera slowly zooms out through the bustling colony to reveal the tiny hill beneath a starry sky.",
+     "narration": "You are Pip. One tiny ant in an enormous world. You couldn't carry everything alone today. Luckily, you never had to. Good night, little worker."
+    }
+   ]
+  }
+ ]
+}
