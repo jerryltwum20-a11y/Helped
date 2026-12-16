@@ -44,11 +44,27 @@ MB.slice().reverse().forEach((n, i) => { const b = I.musicBox(sc.m(n)); keys.add
 for (const s of TL.shots) if (s.card) fx.addMono(I.paperFwip(0.9, s.ci + 3), s.t0, 0.3);
 
 // narrator
-const vo = Voice.speak(TL.shots.map((s) => ({ at: s.vo, text: s.narration, who: 'narrator' })), { length: DURATION });
+// narrator: the ElevenLabs lines from vo11/ placed at each shot's cue; voice.json feeds the captions
+const fs = require('fs');
+const E11 = path.join(__dirname, 'vo11', 'shots.json');
+let vo;
+if (fs.existsSync(E11)) {
+  const lines = JSON.parse(fs.readFileSync(E11, 'utf8'));
+  const vbus = bus();
+  const meta = TL.shots.map((s, i) => {
+    const l = lines[i];
+    const b = MIX.loadAudio(path.join(__dirname, 'vo11', l.file)); // short bus, placed at the cue
+    const off = Math.round(s.vo * SR);
+    for (let k = 0; k < b.n && off + k < vbus.n; k++) { vbus.L[off + k] += b.L[k]; vbus.R[off + k] += b.R[k]; }
+    return { t: s.vo, end: +(s.vo + l.dur).toFixed(3), text: l.text, who: 'narrator', words: l.words.map((w) => ({ w: w.w, t: +(s.vo + w.t).toFixed(3), end: +(s.vo + w.end).toFixed(3) })) };
+  });
+  fs.writeFileSync(path.join(__dirname, 'out', 'voice.json'), JSON.stringify({ engine: 'elevenlabs', lines: meta }));
+  vo = { bus: vbus, engine: 'elevenlabs (Brian)' };
+} else vo = Voice.speak(TL.shots.map((s) => ({ at: s.vo, text: s.narration, who: 'narrator' })), { length: DURATION });
 
 MIX.duck([drums, bass, pad, keys], vo.bus, { depth: 0.55 });
 const stems = { drums, bass, pad, keys, fx, verb: reverb(verb, { room: 0.8, damp: 0.4 }), voice: vo.bus };
-const GAIN = { drums: 0.55, bass: 0.6, pad: 1.6, keys: 0.8, fx: 0.7, verb: 1, voice: 1.25 };
+const GAIN = { drums: 0.55, bass: 0.6, pad: 1.6, keys: 0.8, fx: 0.7, verb: 1, voice: 1.1 };
 const out = path.join(__dirname, 'out');
 const mix = MIX.mixdown(stems, GAIN, { stemDir: process.env.STEMS ? out : null });
 MIX.highpass(mix, 25);
