@@ -126,6 +126,10 @@ summary{cursor:pointer;font-weight:700}
     <h2 style="margin-top:24px">Trades</h2>
     <ul class="trades" id="trades"><li class="hint">Loading journal…</li></ul>
 
+    <h2 style="margin-top:24px">Chart log</h2>
+    <p class="hint">Every drawing, level, indicator, alert and order Claude makes, with the reason. Claude learns from it.</p>
+    <ul class="trades" id="clog"><li class="hint">Loading…</li></ul>
+
     <details>
       <summary>Connect Claude to your live chart</summary>
       <p class="hint">For the chat to read and draw on your chart, add OpenMarket as a custom connector in claude.ai: Settings → Connectors → Add custom connector. Name it <b>Openmarket MCP</b> (or OpenMarket) and use the URL https://mcp.openmarket.xyz/, then sign in with "Read, control charts and trade" so Claude can also place orders (each one waits for your Confirm click; arm "Agent trading" in your chart tab). Choose "Read and control charts" if you only want drawings. Without it the chat and journal still work, but Claude can't see the chart.</p>
@@ -142,7 +146,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 
-let sample = null, mcp = null, db = null, turns = [], trades = [], lessons = [], ctl = null, wsSelected = false, editId = null, chartOk = null;
+let sample = null, mcp = null, db = null, turns = [], trades = [], lessons = [], chartlog = [], ctl = null, wsSelected = false, editId = null, chartOk = null;
 
 /* ---------- chat rendering ---------- */
 const log = $("log");
@@ -188,9 +192,17 @@ async function om(tool, input, signal){
     }
     const r = await mcp.callTool(SRV, tool, input, {cache:false, signal});
     setChart(true, "Chart link: live");
+    if (/^chart_(drawing_(add|remove|update)|interval|indicator_(add|remove))$|^order_/.test(tool)) logChart(tool, input);
     return unwrap(r);
   } catch (e) { throw new Error(e instanceof Error ? e.message : mcpErr(e)); }
 }
+async function logChart(tool, input){
+  if (!db) return;
+  const at = new Date(); const id = "c" + at.getTime() + Math.random().toString(36).slice(2,5);
+  const what = tool.replace(/_/g, " ") + ": " + JSON.stringify(input).slice(0, 400);
+  try { await db.doc("chartlog/" + id).set({at: at.toISOString(), kind: tool.startsWith("order_") ? "order" : tool.includes("indicator") ? "indicator" : tool === "chart_interval" ? "interval" : "drawing", by: "desk", what, why: lastAsk.slice(0, 300)}); } catch {}
+}
+let lastAsk = "";
 const trim = (v, n = 12000) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s.length > n ? s.slice(0, n) + "…(cut)" : s; };
 
 /* ---------- tools Claude can use ---------- */
@@ -299,8 +311,10 @@ function tradeTools(ts){
 
 /* ---------- prompt ---------- */
 function journalBrief(){
-  const rows = trades.slice(0, 20).map(t => `${t.date?.slice(0,16)||""} ${t.side} ${t.status} entry ${t.entry} stop ${t.stop} target ${t.target}${t.exit!=null?" exit "+t.exit:""}${t.r!=null?" R "+t.r.toFixed(2):""} [${t.src==="claude"?"Claude's idea":"user's idea"}]${t.why?" why: "+t.why:""}${t.fb?" FEEDBACK: "+t.fb:""}`);
-  return rows.length ? rows.join("\n") : "(no trades logged yet)";
+  const rows = trades.slice(0, 20).map(t => `${t.date?.slice(0,16)||""} ${t.side} ${t.status} entry ${t.entry} stop ${t.stop} target ${t.target}${t.exit!=null?" exit "+t.exit:""}${t.r!=null?" R "+t.r.toFixed(2):""} [${t.src==="claude"?"Claude's idea":"user's idea"}]${t.paper?" PAPER "+(t.size_oz||"")+"oz":""}${t.pnl_usd!=null?" P&L $"+t.pnl_usd:""}${t.why?" why: "+t.why:""}${t.fb?" FEEDBACK: "+t.fb:""}`);
+  const t = rows.length ? rows.join("\n") : "(no trades logged yet)";
+  const c = chartlog.slice(0, 25).map(e => `${(e.at||"").slice(0,16)} [${e.kind}/${e.by}] ${e.what}${e.why ? " | why: " + e.why : ""}${e.preference ? " | PREFERENCE: " + e.preference : ""}`);
+  return t + "\n\nChart log (newest first):\n" + (c.length ? c.join("\n") : "(empty)");
 }
 function rules(){
   const now = new Date();
@@ -329,7 +343,7 @@ async function send(text){
   text = text.trim(); if (!text || ctl) return;
   if (!sample) { addMsg("note", "Chat with Claude isn't available in this view. Open the page on claude.ai while signed in."); return; }
   if (!turns.length) log.textContent = "";
-  turns.push({role:"user", content:text}); addMsg("user", text); saveLocal();
+  lastAsk = text; turns.push({role:"user", content:text}); addMsg("user", text); saveLocal();
   $("q").value = ""; $("send").disabled = true; $("stop").hidden = false;
   const bubble = addMsg("bot", "Thinking…"); const tl = document.createElement("div"); tl.className = "tool";
   ctl = new AbortController(); let fallback = false;
@@ -378,9 +392,9 @@ function renderTrades(){
   else ul.innerHTML = trades.map(t => {
     const r = t.r; const rc = r == null ? "" : r > 0 ? "pos" : r < 0 ? "neg" : "";
     const st = {planned:"Planned",open:"Open",win:"Win",loss:"Loss",be:"Breakeven",skipped:"Skipped"}[t.status] || esc(t.status);
-    return `<li><div class="t">${esc(t.side)} @ ${esc(t.entry)} <span class="tag">${st}</span>${t.src==="claude"?'<span class="tag">Claude</span>':""}</div>
-      <div class="r ${rc}">${r == null ? "" : (r > 0 ? "+" : "") + r.toFixed(2) + "R"}</div>
-      <div class="d">${esc((t.date||"").slice(0,16).replace("T"," "))} · stop ${esc(t.stop)} · target ${esc(t.target)}${t.exit!=null&&t.exit!==""?" · exit "+esc(t.exit):""}${t.why?"\n"+esc(t.why):""}${t.fb?"\nFeedback: "+esc(t.fb):""}</div>
+    return `<li><div class="t">${esc(t.side)} @ ${esc(t.entry)} <span class="tag">${st}</span>${t.src==="claude"?'<span class="tag">Claude</span>':""}${t.paper?'<span class="tag">Paper</span>':""}</div>
+      <div class="r ${rc}">${r == null ? "" : (r > 0 ? "+" : "") + r.toFixed(2) + "R"}${t.pnl_usd != null ? `<div class="hint">${t.pnl_usd >= 0 ? "+" : "−"}$${esc(Math.abs(Math.round(t.pnl_usd)))}</div>` : ""}</div>
+      <div class="d">${esc((t.date||"").slice(0,16).replace("T"," "))} · stop ${esc(t.stop)} · target ${esc(t.target)}${t.exit!=null&&t.exit!==""?" · exit "+esc(t.exit):""}${t.size_oz?" · "+esc(t.size_oz)+" oz":""}${t.why?"\n"+esc(t.why):""}${t.fb?"\nFeedback: "+esc(t.fb):""}</div>
       <div class="row" style="grid-column:1/-1;margin-top:2px"><button type="button" class="sm" data-edit="${esc(t.id)}">Edit / close</button><button type="button" class="sm" data-del="${esc(t.id)}">Delete</button></div></li>`;
   }).join("");
   const closed = trades.filter(t => ["win","loss","be"].includes(t.status) && t.r != null);
@@ -423,6 +437,11 @@ $("trades").addEventListener("click", async e => {
   }
 });
 
+/* ---------- chart log ---------- */
+function renderLog(){
+  $("clog").innerHTML = chartlog.length ? chartlog.slice(0, 60).map(e => `<li><div class="t">${esc(e.what)}</div><div class="hint" style="text-align:right">${esc((e.at||"").slice(5,16).replace("T"," "))}</div><div class="d">${esc(e.kind)} · by ${esc(e.by)}${e.price ? " · price " + esc(e.price) : ""}${e.why ? "\nWhy: " + esc(e.why) : ""}${e.preference ? "\nYour preference: " + esc(e.preference) : ""}</div></li>`).join("") : '<li class="hint">Nothing logged yet.</li>';
+}
+
 /* ---------- lessons ---------- */
 function renderLessons(){
   $("lessons").innerHTML = lessons.length ? lessons.map(l => `<li>${esc(l)}</li>`).join("") : '<li class="hint">No lessons yet. Log a few trades with feedback, then update.</li>';
@@ -432,7 +451,7 @@ $("relearn").onclick = async () => {
   if (!trades.length) { $("lmsg").textContent = "Log some trades first."; return; }
   $("relearn").disabled = true; $("lmsg").textContent = "Claude is reviewing your journal…";
   try {
-    const out = await sample.json(`You coach a gold (XAUUSDT) trader. From this journal, write 3-8 short, specific, actionable lessons for how YOU (the AI copilot) should give future setups to this trader: what worked, what failed, their feedback, stop/target sizing, times, conditions to avoid. Keep earlier lessons that still hold.
+    const out = await sample.json(`You coach a gold (XAUUSDT) trader. From this journal and chart log (including the user's stated preferences), write 3-8 short, specific, actionable lessons for how YOU (the AI copilot) should give future setups to this trader: what worked, what failed, their feedback, stop/target sizing, times, conditions to avoid. Keep earlier lessons that still hold.
 Earlier lessons: ${JSON.stringify(lessons)}
 Journal (newest first):
 ${journalBrief()}
@@ -483,6 +502,7 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
     trades = snap.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     renderTrades();
   }, err => { clearTimeout(timer); $("trades").innerHTML = `<li class="hint">Journal unavailable (${esc(err?.code)}).</li>`; });
+  db.collection("chartlog").orderBy("at", "desc").limit(200).onSnapshot(snap => { chartlog = snap.docs.map(d => d.data()); renderLog(); }, err => { $("clog").innerHTML = `<li class="hint">Chart log unavailable (${esc(err?.code)}).</li>`; });
   db.doc("lessons/main").onSnapshot(s => { lessons = s.exists && Array.isArray(s.data()?.items) ? s.data().items.map(String) : []; renderLessons(); }, () => {});
 })();
 }
