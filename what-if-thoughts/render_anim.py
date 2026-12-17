@@ -1,7 +1,8 @@
 """Assemble the animated full-length episode.
 
 Timing comes from audio/long_timeline.json (scene start times on the joined narration, from align.py).
-Each scene uses its Kling clip (clips/scene_NNN.mp4, or the file named in clip_jobs.json) fitted to the
+Each scene uses its Kling clip (clips/scene_NNN.mp4, or the file named in clip_jobs.json), else its Blender
+cut-out animation (blender/clips/scene_NNN.mp4), fitted to the
 scene length: trimmed if long; if short, slowed by up to 20% and then held on its last frame. A gentle
 push-in runs over the whole shot so a hold never looks frozen. A scene with no clip yet falls back to a
 Ken Burns move on its still.
@@ -32,8 +33,10 @@ def probe(f):
 
 def clip_for(s):
     f = jobs.get(str(s), {}).get("file") or f"clips/scene_{s:03d}.mp4"
-    f = f"{ROOT}/{f}"
-    return f if os.path.exists(f) else None
+    for f in (f"{ROOT}/{f}", f"{ROOT}/blender/clips/scene_{s:03d}.mp4"):
+        if os.path.exists(f):
+            return f
+    return None
 
 
 segs = []
