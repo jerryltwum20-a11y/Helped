@@ -3,9 +3,11 @@ import json, os
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-d = json.load(open(f"{ROOT}/astra_output.json"))["thumbnail"]
+import sys
+FULL = "--full" in sys.argv
+d = json.load(open(f"{ROOT}/{'astra_long.json' if FULL else 'astra_output.json'}"))["thumbnail"]
 W, H, BAND = 1280, 720, 130
-art = Image.open(f"{ROOT}/astra_images/thumbnail_art.png").convert("RGB")
+art = Image.open(f"{ROOT}/astra_images/{'thumbnail_art_full.png' if FULL else 'thumbnail_art.png'}").convert("RGB")
 s = max(W / art.width, H / art.height)
 art = art.resize((round(art.width * s), round(art.height * s)), Image.LANCZOS)
 art = art.crop(((art.width - W) // 2, (art.height - H) // 2, (art.width - W) // 2 + W, (art.height - H) // 2 + H))
@@ -28,6 +30,7 @@ for (w, col), wd in zip(words, widths):
     draw.text((x, y), w, font=font, fill=col, anchor="lm", stroke_width=9, stroke_fill=(0, 0, 0))
     x += wd + gap
 os.makedirs(f"{ROOT}/output", exist_ok=True)
-img.save(f"{ROOT}/output/thumbnail.jpg", quality=95)
-img.save(f"{ROOT}/output/thumbnail.png")
-print("wrote output/thumbnail.jpg")
+name = "thumbnail_FULL" if FULL else "thumbnail"
+img.save(f"{ROOT}/output/{name}.jpg", quality=95)
+img.save(f"{ROOT}/output/{name}.png")
+print(f"wrote output/{name}.jpg")

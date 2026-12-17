@@ -3,3 +3,5 @@ build_anim/
 output/preview_*.mp4
 blender/frames/
 output/preview_9min_720p.mp4
+output/*_FULL.mp4
+output/*_1080p.mp4
