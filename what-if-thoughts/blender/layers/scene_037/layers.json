@@ -1,0 +1,38 @@
+{
+ "size": [
+  1672,
+  941
+ ],
+ "layers": [
+  {
+   "file": "char_0.png",
+   "kind": "char",
+   "box": [
+    866,
+    138,
+    1628,
+    827
+   ]
+  },
+  {
+   "file": "char_1.png",
+   "kind": "char",
+   "box": [
+    172,
+    307,
+    780,
+    879
+   ]
+  },
+  {
+   "file": "bubble_0.png",
+   "kind": "bubble",
+   "box": [
+    325,
+    0,
+    1007,
+    634
+   ]
+  }
+ ]
+}

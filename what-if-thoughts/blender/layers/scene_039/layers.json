@@ -1,0 +1,58 @@
+{
+ "size": [
+  1672,
+  941
+ ],
+ "layers": [
+  {
+   "file": "char_0.png",
+   "kind": "char",
+   "box": [
+    0,
+    82,
+    594,
+    940
+   ]
+  },
+  {
+   "file": "char_1.png",
+   "kind": "char",
+   "box": [
+    584,
+    380,
+    1048,
+    721
+   ]
+  },
+  {
+   "file": "bubble_0.png",
+   "kind": "bubble",
+   "box": [
+    605,
+    0,
+    1485,
+    491
+   ]
+  },
+  {
+   "file": "bubble_1.png",
+   "kind": "bubble",
+   "box": [
+    1340,
+    175,
+    1671,
+    940
+   ]
+  },
+  {
+   "file": "bubble_2.png",
+   "kind": "bubble",
+   "box": [
+    1063,
+    542,
+    1252,
+    806
+   ]
+  }
+ ]
+}
