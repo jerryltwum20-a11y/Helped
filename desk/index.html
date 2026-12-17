@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gold trading desk</title>
+<meta name="claude:search" content="A trading desk page with a chat box for talking to Claude while trading, beside a trade journal. Claude can read a live OpenMarket chart, mark setups on it and learn from logged trades. It looks like a clean Swiss timetable: black and white with a signal red accent. Also known as a trading copilot, trade log or trading journal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0e0e0e,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f3f3f3,#181818);--red:#e4002b;--win:light-dark(#0a7a3d,#3fcf7f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+header{border-top:8px solid var(--ink);padding:18px clamp(16px,3vw,32px) 14px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--line)}
+h1{margin:0;font:800 clamp(32px,5vw,48px)/1.05 Archivo;font-stretch:112%;letter-spacing:-.01em}
+h1 span{color:var(--red)}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:14px;color:var(--mute)}
+.meta a{font-weight:700;color:var(--ink)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mute);margin-right:6px;vertical-align:1px}
+.dot.on{background:var(--win)}.dot.off{background:var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);max-width:1400px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+section{padding:18px clamp(16px,3vw,32px)}
+#chatcol{border-right:1px solid var(--line);display:flex;flex-direction:column;height:calc(100vh - 110px);min-height:520px;position:sticky;top:0}
+@media(max-width:900px){#chatcol{border-right:0;height:78vh;position:static;border-bottom:1px solid var(--line)}}
+h2{font:800 22px/1.1 Archivo;font-stretch:112%;margin:0 0 10px}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:4px 2px 12px}
+.msg{max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:end;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px 14px 2px 14px}
+.msg.bot{align-self:start;border-left:3px solid var(--red);padding:2px 0 2px 12px}
+.msg.note{align-self:center;font-size:13px;color:var(--mute);text-align:center}
+.tool{font-size:13px;color:var(--mute);margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.sm{font-size:14px;min-height:36px;padding:4px 12px;border-width:1px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+form.ask{display:flex;gap:8px;align-items:end}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+#q{resize:none;min-height:48px;max-height:160px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:3px solid var(--ink);margin-bottom:18px}
+.stats div{padding:10px 8px 6px 0}
+.stats b{display:block;font:800 clamp(26px,3.4vw,40px)/1 Archivo;font-stretch:112%}
+.stats small{color:var(--mute);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.grid label{font-size:13px;color:var(--mute);display:block}
+.grid .w2{grid-column:span 2}.grid .w3{grid-column:1/-1}
+@media(max-width:480px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid .w2{grid-column:1/-1}}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.trades{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.trades li{border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+.trades .t{font-weight:700}
+.trades .r{font:800 22px/1 Archivo;text-align:right}
+.trades .d{grid-column:1/-1;font-size:14px;color:var(--mute);white-space:pre-wrap}
+.pos{color:var(--win)}.neg{color:var(--red)}
+.tag{font-size:12px;font-weight:700;border:1px solid currentColor;border-radius:999px;padding:1px 8px;margin-left:6px}
+#lessons{margin:0;padding-left:20px}
+#lessons li{margin-bottom:6px}
+.hint{font-size:13px;color:var(--mute)}
+details{border-top:1px solid var(--line);padding-top:10px;margin-top:18px}
+summary{cursor:pointer;font-weight:700}
+@media(prefers-reduced-motion:no-preference){.msg{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Gold desk<span>.</span></h1>
+  <div class="meta">
+    <span>XAUUSDT perp · Binance futures</span>
+    <a href="https://openmarket.xyz/chart/DFyDJT5h" target="_blank" rel="noopener">Open chart DFyDJT5h ↗</a>
+    <span id="cstat"><span class="dot"></span>Chart link: checking…</span>
+  </div>
+</header>
+<main>
+  <section id="chatcol" aria-label="Chat with Claude">
+    <h2>Talk it through</h2>
+    <div class="chips" id="chips">
+      <button type="button" class="sm" data-p="How is gold looking right now? Read the chart.">How's it looking?</button>
+      <button type="button" class="sm" data-p="Find the best trade setup on the chart right now and mark it on the chart.">Find a setup &amp; mark it</button>
+      <button type="button" class="sm" data-p="Review my open trades in the journal against the current price.">Check my open trades</button>
+      <button type="button" class="sm" data-p="Based on my journal, what am I doing well and what should I change?">Coach me</button>
+    </div>
+    <div id="log" aria-live="polite"></div>
+    <form class="ask" id="askf">
+      <textarea id="q" rows="1" placeholder="Ask Claude about the chart, a trade, or your plan…" aria-label="Message"></textarea>
+      <button type="submit" class="pri" id="send">Send</button>
+      <button type="button" id="stop" hidden>Stop</button>
+    </form>
+    <div class="row"><button type="button" class="sm" id="clear">New chat</button><span class="hint" id="chint">Analysis only, not financial advice. Claude can draw on your chart but cannot place orders.</span></div>
+  </section>
+
+  <section aria-label="Trade journal">
+    <h2>Journal</h2>
+    <div class="stats">
+      <div><b id="sN">0</b><small>closed trades</small></div>
+      <div><b id="sW">–</b><small>win rate</small></div>
+      <div><b id="sA">–</b><small>avg R</small></div>
+      <div><b id="sT">–</b><small>total R</small></div>
+    </div>
+
+    <form id="tf">
+      <div class="grid">
+        <div><label for="fSide">Side</label><select id="fSide"><option>Long</option><option>Short</option></select></div>
+        <div><label for="fStatus">Status</label><select id="fStatus"><option value="planned">Planned</option><option value="open">Open</option><option value="win">Win</option><option value="loss">Loss</option><option value="be">Breakeven</option><option value="skipped">Skipped</option></select></div>
+        <div><label for="fSrc">Whose idea</label><select id="fSrc"><option value="claude">Claude's setup</option><option value="mine">My setup</option></select></div>
+        <div><label for="fEntry">Entry</label><input id="fEntry" type="number" step="any" inputmode="decimal"></div>
+        <div><label for="fStop">Stop</label><input id="fStop" type="number" step="any" inputmode="decimal"></div>
+        <div><label for="fTarget">Target</label><input id="fTarget" type="number" step="any" inputmode="decimal"></div>
+        <div><label for="fExit">Exit (when closed)</label><input id="fExit" type="number" step="any" inputmode="decimal"></div>
+        <div class="w2"><label for="fWhy">Reason / setup</label><input id="fWhy" placeholder="e.g. pullback to 20 EMA in range"></div>
+        <div class="w3"><label for="fFb">Feedback for Claude: what it got right or wrong</label><textarea id="fFb" rows="2" placeholder="e.g. target too ambitious, should have used 3700"></textarea></div>
+      </div>
+      <div class="row"><button type="submit" class="pri" id="save">Save trade</button><button type="button" id="cancelEdit" hidden>Cancel edit</button><span class="hint" id="fmsg"></span></div>
+    </form>
+
+    <h2 style="margin-top:24px">What Claude has learned</h2>
+    <ol id="lessons"><li class="hint">No lessons yet. Log a few trades with feedback, then update.</li></ol>
+    <div class="row"><button type="button" class="sm" id="relearn">Update lessons from journal</button><span class="hint" id="lmsg"></span></div>
+
+    <h2 style="margin-top:24px">Trades</h2>
+    <ul class="trades" id="trades"><li class="hint">Loading journal…</li></ul>
+
+    <details>
+      <summary>Connect Claude to your live chart</summary>
+      <p class="hint">For the chat to read and draw on your chart, add OpenMarket as a custom connector in claude.ai: Settings → Connectors → Add custom connector. Name it <b>OpenMarket</b> and use the URL https://mcp.openmarket.xyz/, then sign in with "Read and control charts". Without it the chat and journal still work, but Claude can't see the chart.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+{
+const WS = "DFyDJT5h", SRV = "OpenMarket";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+
+let sample = null, mcp = null, db = null, turns = [], trades = [], lessons = [], ctl = null, wsSelected = false, editId = null, chartOk = null;
+
+/* ---------- chat rendering ---------- */
+const log = $("log");
+function addMsg(role, text){
+  const d = document.createElement("div");
+  d.className = "msg " + role;
+  d.innerHTML = fmt(text);
+  log.append(d); log.scrollTop = log.scrollHeight; return d;
+}
+function renderTurns(){
+  log.textContent = "";
+  if (!turns.length) addMsg("note", "Ask anything about gold, your setup, or the chart. Claude reads your journal and lessons before answering.");
+  for (const t of turns) addMsg(t.role === "user" ? "user" : "bot", t.content);
+}
+function saveLocal(){ try { localStorage.setItem("desk.turns", JSON.stringify(turns.slice(-30))); } catch {} }
+
+/* ---------- chart status ---------- */
+function setChart(ok, text){
+  chartOk = ok;
+  $("cstat").innerHTML = `<span class="dot ${ok === true ? "on" : ok === false ? "off" : ""}"></span>${esc(text)}`;
+}
+
+/* ---------- connector helpers ---------- */
+function unwrap(res){
+  let p = res?.payload;
+  if (p && typeof p === "object" && "data" in p && Object.keys(p).length <= 2) p = p.data;
+  return p ?? res?.content?.map(c => c.text).join("\n");
+}
+function mcpErr(e){
+  const c = e?.code;
+  if (c === "server_not_connected" || c === "selection_required") { setChart(false, "Chart link: add the OpenMarket connector"); return "OpenMarket connector isn't connected in claude.ai Settings → Connectors (name it OpenMarket)."; }
+  if (c === "needs_reauth") { setChart(false, "Chart link: reconnect OpenMarket"); return "OpenMarket sign-in expired: reconnect it in claude.ai Settings → Connectors."; }
+  if (c === "not_in_manifest" || c === "approval_required") return "This page isn't allowed to use OpenMarket yet. Allow it when claude.ai asks.";
+  if (c === "tool_error") return "OpenMarket refused: " + String(e.message || "").slice(0, 400);
+  return "Chart call failed (" + (c || "error") + ").";
+}
+async function om(tool, input, signal){
+  if (!mcp) throw new Error("Chart tools are unavailable in this view. Tell the user to add the OpenMarket connector.");
+  try {
+    if (!wsSelected && tool !== "chart_workspace_select") {
+      await mcp.callTool(SRV, "chart_workspace_select", {workspaceId: WS}, {cache:false, signal});
+      wsSelected = true;
+    }
+    const r = await mcp.callTool(SRV, tool, input, {cache:false, signal});
+    setChart(true, "Chart link: live");
+    return unwrap(r);
+  } catch (e) { throw new Error(e instanceof Error ? e.message : mcpErr(e)); }
+}
+const trim = (v, n = 12000) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s.length > n ? s.slice(0, n) + "…(cut)" : s; };
+
+/* ---------- tools Claude can use ---------- */
+const TOOLS = [
+  { name:"read_chart", description:"Read the user's open gold chart: symbol, timeframe, last price, range on screen and every indicator's latest value. Pass bars (0-60) for recent candles with indicator values. Needs the user's chart tab open; if it fails, use get_candles.",
+    inputSchema:{type:"object",properties:{bars:{type:"integer",minimum:0,maximum:60}}},
+    execute: async (i, c) => trim(await om("chart_read", {bars: Math.min(60, Math.max(0, Number(i.bars) || 0))}, c.signal)) },
+  { name:"get_candles", description:"Recent OHLCV candles for XAUUSDT perp on Binance futures, no chart tab needed. interval: 5m,15m,30m,1h,4h,1d. lookback like 12h, 2d, 7d (max 7d). Returns the last 80 candles at most.",
+    inputSchema:{type:"object",properties:{interval:{type:"string"},lookback:{type:"string"}},required:["interval","lookback"]},
+    execute: async (i, c) => {
+      const p = await om("points", {type:"TRADE_SIDE_AGNOSTIC_AGG", rawSymbol:"XAUUSDT", exchanges:["BINANCE_FUTURES"], interval:String(i.interval||"15m"), lookback:String(i.lookback||"24h")}, c.signal);
+      const s = p?.series?.[0];
+      return s ? trim({summary:s.summary, columns:s.columns, rows:(s.rows||[]).slice(-80)}) : trim(p);
+    } },
+  { name:"get_indicators", description:"Compute indicators for XAUUSDT perp. metrics is a list like [{metric:'ema',params:{period:50}},{metric:'rsi',params:{period:14}},{metric:'atr',params:{period:14}}]. Also price, macd, bb_upper, bb_lower, rolling_high/rolling_low (params {bars:N}), funding_rate, open_interest. interval defaults to 15m. History is 7 days, so keep long periods on short intervals.",
+    inputSchema:{type:"object",properties:{interval:{type:"string"},metrics:{type:"array",items:{type:"object"}}},required:["metrics"]},
+    execute: async (i, c) => trim(await om("metric_get", {selector:{exchange:"BINANCE_FUTURES", rawSymbol:"XAUUSDT", interval:String(i.interval||"15m")}, queries:(Array.isArray(i.metrics)?i.metrics:[]).slice(0,8)}, c.signal)) },
+  { name:"mark_trade", description:"Draw a long or short position box on the user's chart. Only use when the user asks to mark or draw a setup. side is long or short; prices are numbers. Returns the drawing id.",
+    inputSchema:{type:"object",properties:{side:{type:"string",enum:["long","short"]},entry:{type:"number"},stop:{type:"number"},target:{type:"number"}},required:["side","entry","stop","target"]},
+    execute: async (i, c) => {
+      const t0 = Math.floor(Date.now() / 900000) * 900000, t1 = t0 + 6 * 3600000;
+      const r = await om("chart_drawing_add", {tool: i.side === "short" ? "ShortPosition" : "LongPosition", anchors:[{role:"entry",time:t0,price:Number(i.entry)},{role:"stop",time:t1,price:Number(i.stop)},{role:"target",time:t1,price:Number(i.target)}]}, c.signal);
+      return trim(r?.applied ?? r, 2000);
+    } },
+  { name:"mark_level", description:"Draw a labelled horizontal level on the user's chart (support, resistance, a key price). Only use when the user asks to mark levels.",
+    inputSchema:{type:"object",properties:{price:{type:"number"},label:{type:"string"}},required:["price"]},
+    execute: async (i, c) => trim(await om("chart_drawing_add", {tool:"HorizontalRay", anchors:[{role:"point", time: Date.now() - 12*3600000, price:Number(i.price)}], text:String(i.label||"").slice(0,80)}, c.signal), 2000) },
+  { name:"fill_journal_form", description:"Pre-fill the journal form with a trade so the user can review and save it. Use when you propose a concrete setup or the user asks to log a trade. Does not save anything.",
+    inputSchema:{type:"object",properties:{side:{type:"string",enum:["Long","Short"]},entry:{type:"number"},stop:{type:"number"},target:{type:"number"},reason:{type:"string"}},required:["side","entry","stop","target"]},
+    execute: async i => {
+      clearForm(); $("fSide").value = i.side === "Short" ? "Short" : "Long"; $("fStatus").value = "planned"; $("fSrc").value = "claude";
+      $("fEntry").value = i.entry ?? ""; $("fStop").value = i.stop ?? ""; $("fTarget").value = i.target ?? ""; $("fWhy").value = String(i.reason||"").slice(0,200);
+      $("fmsg").textContent = "Claude filled this in. Check it, then Save."; $("tf").scrollIntoView({behavior:"smooth", block:"center"});
+      return "Form filled; the user will review and save.";
+    } },
+];
+
+/* ---------- prompt ---------- */
+function journalBrief(){
+  const rows = trades.slice(0, 20).map(t => `${t.date?.slice(0,16)||""} ${t.side} ${t.status} entry ${t.entry} stop ${t.stop} target ${t.target}${t.exit!=null?" exit "+t.exit:""}${t.r!=null?" R "+t.r.toFixed(2):""} [${t.src==="claude"?"Claude's idea":"user's idea"}]${t.why?" why: "+t.why:""}${t.fb?" FEEDBACK: "+t.fb:""}`);
+  return rows.length ? rows.join("\n") : "(no trades logged yet)";
+}
+function rules(){
+  const now = new Date();
+  return `You are Claude, the user's trading copilot on a page called Gold desk. The user trades XAUUSDT (gold) perpetual on Binance futures and watches OpenMarket chart ${WS} (15m candles, with a 200 EMA, price-action toolkit, trend signals and key levels indicators).
+Time now: ${now.toISOString()} (user local ${now.toLocaleString()}).
+
+How to work:
+- Use the tools to get live numbers before giving any view on the market. Prefer read_chart; if it fails use get_candles and get_indicators. Never invent prices.
+- Be concise and direct, like a desk partner: lead with the read, then the plan. Use short lines, no headings.
+- A trade idea always has side, entry, stop, target, R:R, the reason, and what invalidates it. Size stops with ATR and structure.
+- Only draw on the chart (mark_trade, mark_level) when the user asks to mark or draw. When you give a concrete setup, also call fill_journal_form so they can log it.
+- You cannot place orders. Remind the user briefly that this is analysis, not financial advice, only the first time you give a trade.
+- Learn from the journal: follow the lessons and the user's feedback below, and say when a past lesson changes your call.
+
+Lessons learned from this user's journal:
+${lessons.length ? lessons.map((l,i)=>`${i+1}. ${l}`).join("\n") : "(none yet)"}
+
+Recent journal (newest first):
+${journalBrief()}`;
+}
+
+/* ---------- send ---------- */
+async function send(text){
+  text = text.trim(); if (!text || ctl) return;
+  if (!sample) { addMsg("note", "Chat with Claude isn't available in this view. Open the page on claude.ai while signed in."); return; }
+  if (!turns.length) log.textContent = "";
+  turns.push({role:"user", content:text}); addMsg("user", text); saveLocal();
+  $("q").value = ""; $("send").disabled = true; $("stop").hidden = false;
+  const bubble = addMsg("bot", "Thinking…"); const tl = document.createElement("div"); tl.className = "tool";
+  ctl = new AbortController(); let fallback = false;
+  const tools = TOOLS.map(t => ({...t, execute: async (i, c) => { tl.textContent = "Using " + t.name.replace(/_/g," ") + "…"; bubble.after(tl); try { return await t.execute(i, c); } finally { tl.textContent = ""; } }}));
+  const hist = turns.slice(-16);
+  const input = [{role:"user", content: rules()}, ...(hist[0]?.role === "assistant" ? hist.slice(1) : hist)];
+  try {
+    const {text: ans, truncated} = await sample(input, {signal: ctl.signal, cache:false, tools, onText: ({text}) => { bubble.innerHTML = fmt(text); log.scrollTop = log.scrollHeight; }});
+    turns.push({role:"assistant", content: ans}); bubble.innerHTML = fmt(ans);
+    if (truncated) addMsg("note", "Answer was cut short. Ask for less at a time.");
+  } catch (e) {
+    const keep = e?.text; bubble.innerHTML = keep ? fmt(keep) : "";
+    if (keep) turns.push({role:"assistant", content: keep});
+    else { bubble.remove(); }
+    const c = e?.code;
+    if (c === "cancelled") {}
+    else if (c === "tools_unavailable") { addMsg("note", "This view can't run chart tools; trying without them…"); turns.pop(); fallback = true; }
+    else if (c === "not_granted" || c === "sampling_disabled") addMsg("note", "Claude isn't allowed on this page for your account.");
+    else if (c === "rate_limited") addMsg("note", "You've hit a usage limit. Try again in a bit.");
+    else if (c === "refused") addMsg("note", "Claude declined that one. Try rephrasing.");
+    else addMsg("note", "Something went wrong (" + (c || "error") + "). Send again to retry.");
+  } finally {
+    tl.remove(); ctl = null; $("send").disabled = false; $("stop").hidden = true; saveLocal();
+  }
+  if (fallback) sendNoTools(text);
+}
+async function sendNoTools(text){
+  turns.push({role:"user", content:text}); saveLocal();
+  const bubble = addMsg("bot", "Thinking…"); ctl = new AbortController(); $("send").disabled = true; $("stop").hidden = false;
+  try {
+    const {text: ans} = await sample([{role:"user", content: rules() + "\n\n(No chart tools available right now: say so and work from what the user tells you.)"}, ...turns.slice(-16)], {signal: ctl.signal, cache:false, onText: ({text}) => { bubble.innerHTML = fmt(text); }});
+    turns.push({role:"assistant", content: ans});
+  } catch (e) { bubble.innerHTML = fmt(e?.text || ""); if (e?.code !== "cancelled") addMsg("note", "Something went wrong (" + (e?.code||"error") + ")."); }
+  finally { ctl = null; $("send").disabled = false; $("stop").hidden = true; saveLocal(); }
+}
+
+/* ---------- journal ---------- */
+function rOf(t){
+  const e = num(t.entry), s = num(t.stop), x = num(t.exit); if (e == null || s == null || x == null || e === s) return null;
+  const risk = Math.abs(e - s); return (t.side === "Short" ? e - x : x - e) / risk;
+}
+function renderTrades(){
+  const ul = $("trades");
+  if (!trades.length) { ul.innerHTML = '<li class="hint">No trades yet. Save your first one above, or ask Claude for a setup.</li>'; }
+  else ul.innerHTML = trades.map(t => {
+    const r = t.r; const rc = r == null ? "" : r > 0 ? "pos" : r < 0 ? "neg" : "";
+    const st = {planned:"Planned",open:"Open",win:"Win",loss:"Loss",be:"Breakeven",skipped:"Skipped"}[t.status] || esc(t.status);
+    return `<li><div class="t">${esc(t.side)} @ ${esc(t.entry)} <span class="tag">${st}</span>${t.src==="claude"?'<span class="tag">Claude</span>':""}</div>
+      <div class="r ${rc}">${r == null ? "" : (r > 0 ? "+" : "") + r.toFixed(2) + "R"}</div>
+      <div class="d">${esc((t.date||"").slice(0,16).replace("T"," "))} · stop ${esc(t.stop)} · target ${esc(t.target)}${t.exit!=null&&t.exit!==""?" · exit "+esc(t.exit):""}${t.why?"\n"+esc(t.why):""}${t.fb?"\nFeedback: "+esc(t.fb):""}</div>
+      <div class="row" style="grid-column:1/-1;margin-top:2px"><button type="button" class="sm" data-edit="${esc(t.id)}">Edit / close</button><button type="button" class="sm" data-del="${esc(t.id)}">Delete</button></div></li>`;
+  }).join("");
+  const closed = trades.filter(t => ["win","loss","be"].includes(t.status) && t.r != null);
+  const wins = closed.filter(t => t.r > 0).length, tot = closed.reduce((a, t) => a + t.r, 0);
+  $("sN").textContent = closed.length;
+  $("sW").textContent = closed.length ? Math.round(100 * wins / closed.length) + "%" : "–";
+  $("sA").textContent = closed.length ? (tot / closed.length).toFixed(2) : "–";
+  $("sT").textContent = closed.length ? (tot > 0 ? "+" : "") + tot.toFixed(1) : "–";
+}
+function clearForm(){
+  editId = null; for (const id of ["fEntry","fStop","fTarget","fExit","fWhy","fFb"]) $(id).value = "";
+  $("fSide").value = "Long"; $("fStatus").value = "planned"; $("fSrc").value = "claude"; $("save").textContent = "Save trade"; $("cancelEdit").hidden = true;
+}
+$("tf").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!db) { $("fmsg").textContent = "Journal storage isn't available in this view."; return; }
+  const t = { side:$("fSide").value, status:$("fStatus").value, src:$("fSrc").value, entry:num($("fEntry").value), stop:num($("fStop").value), target:num($("fTarget").value), exit:num($("fExit").value), why:$("fWhy").value.trim(), fb:$("fFb").value.trim() };
+  if (t.entry == null || t.stop == null) { $("fmsg").textContent = "Entry and stop are needed."; return; }
+  const old = editId ? trades.find(x => x.id === editId) : null;
+  t.date = old?.date || new Date().toISOString(); t.updated = new Date().toISOString();
+  t.r = ["win","loss","be"].includes(t.status) ? rOf(t) : null;
+  const id = editId || ("t" + Date.now());
+  $("save").disabled = true;
+  try { await db.doc("trades/" + id).set(t); $("fmsg").textContent = "Saved."; clearForm(); }
+  catch (err) { $("fmsg").textContent = err?.code === "quota_exceeded" ? "Journal is full: delete old trades." : "Couldn't save (" + (err?.code || "error") + ")."; }
+  finally { $("save").disabled = false; }
+});
+$("cancelEdit").onclick = () => { clearForm(); $("fmsg").textContent = ""; };
+$("trades").addEventListener("click", async e => {
+  const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
+  if (ed) {
+    const t = trades.find(x => x.id === ed.dataset.edit); if (!t) return;
+    editId = t.id; $("fSide").value = t.side; $("fStatus").value = t.status; $("fSrc").value = t.src || "mine";
+    $("fEntry").value = t.entry ?? ""; $("fStop").value = t.stop ?? ""; $("fTarget").value = t.target ?? ""; $("fExit").value = t.exit ?? ""; $("fWhy").value = t.why || ""; $("fFb").value = t.fb || "";
+    $("save").textContent = "Update trade"; $("cancelEdit").hidden = false; $("fmsg").textContent = "Editing. Set the exit and status to close it."; $("tf").scrollIntoView({behavior:"smooth", block:"center"});
+  }
+  if (dl) {
+    if (dl.dataset.sure !== "1") { dl.dataset.sure = "1"; dl.textContent = "Tap again to delete"; setTimeout(() => { dl.dataset.sure = ""; dl.textContent = "Delete"; }, 3000); return; }
+    try { await db.doc("trades/" + dl.dataset.del).delete(); } catch (err) { $("fmsg").textContent = "Couldn't delete (" + (err?.code||"error") + ")."; }
+  }
+});
+
+/* ---------- lessons ---------- */
+function renderLessons(){
+  $("lessons").innerHTML = lessons.length ? lessons.map(l => `<li>${esc(l)}</li>`).join("") : '<li class="hint">No lessons yet. Log a few trades with feedback, then update.</li>';
+}
+$("relearn").onclick = async () => {
+  if (!sample || !db) { $("lmsg").textContent = "Needs Claude and journal storage on claude.ai."; return; }
+  if (!trades.length) { $("lmsg").textContent = "Log some trades first."; return; }
+  $("relearn").disabled = true; $("lmsg").textContent = "Claude is reviewing your journal…";
+  try {
+    const out = await sample.json(`You coach a gold (XAUUSDT) trader. From this journal, write 3-8 short, specific, actionable lessons for how YOU (the AI copilot) should give future setups to this trader: what worked, what failed, their feedback, stop/target sizing, times, conditions to avoid. Keep earlier lessons that still hold.
+Earlier lessons: ${JSON.stringify(lessons)}
+Journal (newest first):
+${journalBrief()}
+Reply with only JSON: {"lessons": ["...", "..."]}`, {cache:false});
+    const ls = Array.isArray(out?.lessons) ? out.lessons.map(String).filter(Boolean).slice(0, 10) : [];
+    if (!ls.length) throw {code:"invalid_json"};
+    await db.doc("lessons/main").set({items: ls, updated: new Date().toISOString()});
+    $("lmsg").textContent = "Updated. Claude will use these in every chat.";
+  } catch (e) { $("lmsg").textContent = e?.code === "rate_limited" ? "Usage limit hit; try later." : "Couldn't update (" + (e?.code || "error") + ")."; }
+  finally { $("relearn").disabled = false; }
+};
+
+/* ---------- wiring ---------- */
+$("askf").addEventListener("submit", e => { e.preventDefault(); send($("q").value); });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("q").value); } });
+$("q").addEventListener("input", e => { e.target.style.height = "auto"; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; });
+$("chips").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (b) send(b.dataset.p); });
+$("stop").onclick = () => ctl?.abort();
+$("clear").onclick = () => { if (ctl) return; turns = []; saveLocal(); renderTurns(); };
+
+try { turns = JSON.parse(localStorage.getItem("desk.turns") || "[]"); if (!Array.isArray(turns)) turns = []; } catch { turns = []; }
+const hot = window.claude?.hot;
+const formIds = ["fSide","fStatus","fSrc","fEntry","fStop","fTarget","fExit","fWhy","fFb","q"];
+hot?.snapshot?.(() => ({turns, form: Object.fromEntries(formIds.map(i => [i, $(i).value])), editId}));
+const boot = d => { if (Array.isArray(d?.turns) && d.turns.length) turns = d.turns; if (d?.form) for (const i of formIds) if (d.form[i] != null) $(i).value = d.form[i]; if (d?.editId) { editId = d.editId; $("save").textContent = "Update trade"; $("cancelEdit").hidden = false; } renderTurns(); };
+hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+
+(async () => {
+  const c = window.claude;
+  if (!c?.use) { setChart(false, "Chart link: open on claude.ai"); $("trades").innerHTML = '<li class="hint">Open this page on claude.ai to use the journal.</li>'; return; }
+  c.use("sample").then(s => { sample = s; if (!s) addMsg("note", "Chat with Claude isn't available in this view."); });
+  c.use("mcp").then(async m => {
+    mcp = m;
+    if (!m) { setChart(false, "Chart link: unavailable here"); return; }
+    try { const l = await m.listTools(SRV); const s = l?.servers?.[0];
+      if (!s || (!s.tools?.length && s.authStatus !== "unknown")) setChart(false, "Chart link: add the OpenMarket connector");
+      else if (s.authStatus === "needs_reauth") setChart(false, "Chart link: reconnect OpenMarket");
+      else setChart(null, "Chart link: ready (connects on first ask)");
+    } catch (e) { mcpErr(e); if (e?.code === "held_export") setChart(false, "Chart link: unavailable here"); }
+  });
+  db = await c.use("db");
+  if (!db) { $("trades").innerHTML = '<li class="hint">Sign in on claude.ai to use the journal.</li>'; return; }
+  const timer = setTimeout(() => { if (!trades.length) $("trades").innerHTML = '<li class="hint">Journal is taking a while to load…</li>'; }, 10000);
+  db.collection("trades").onSnapshot(snap => {
+    if (!snap.metadata.fromCache) clearTimeout(timer);
+    trades = snap.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    renderTrades();
+  }, err => { clearTimeout(timer); $("trades").innerHTML = `<li class="hint">Journal unavailable (${esc(err?.code)}).</li>`; });
+  db.doc("lessons/main").onSnapshot(s => { lessons = s.exists && Array.isArray(s.data()?.items) ? s.data().items.map(String) : []; renderLessons(); }, () => {});
+})();
+}
+</script>
+</body>
+</html>
