@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gold trading desk</title>
-<meta name="claude:search" content="A trading desk page with a chat box for talking to Claude while trading, beside a trade journal. Claude can read a live OpenMarket chart, mark setups on it and learn from logged trades. It looks like a clean Swiss timetable: black and white with a signal red accent. Also known as a trading copilot, trade log or trading journal.">
+<meta name="claude:search" content="A trading desk page with a chat box for talking to Claude while trading, beside a trade journal. Claude can read a live OpenMarket chart, draw on it, place orders you confirm, and learn from logged trades. It looks like a clean Swiss timetable: black and white with a signal red accent. Also known as a trading copilot, trade log or trading journal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -31,6 +31,8 @@ h2{font:800 22px/1.1 Archivo;font-stretch:112%;margin:0 0 10px}
 .msg.user{align-self:end;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px 14px 2px 14px}
 .msg.bot{align-self:start;border-left:3px solid var(--red);padding:2px 0 2px 12px}
 .msg.note{align-self:center;font-size:13px;color:var(--mute);text-align:center}
+.confirm{align-self:stretch;border:2px solid var(--red);border-radius:12px;padding:12px 14px;white-space:normal}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 12px;margin:8px 0}.kv span{display:block;font-size:12px;color:var(--mute)}.kv b{overflow-wrap:anywhere}
 .tool{font-size:13px;color:var(--mute);margin-top:4px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
 button{font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}
@@ -81,6 +83,7 @@ summary{cursor:pointer;font-weight:700}
       <button type="button" class="sm" data-p="How is gold looking right now? Read the chart.">How's it looking?</button>
       <button type="button" class="sm" data-p="Find the best trade setup on the chart right now and mark it on the chart.">Find a setup &amp; mark it</button>
       <button type="button" class="sm" data-p="Review my open trades in the journal against the current price.">Check my open trades</button>
+      <button type="button" class="sm" data-p="Clear your old drawings off the chart and mark the key support and resistance levels for today.">Mark key levels</button>
       <button type="button" class="sm" data-p="Based on my journal, what am I doing well and what should I change?">Coach me</button>
     </div>
     <div id="log" aria-live="polite"></div>
@@ -89,7 +92,7 @@ summary{cursor:pointer;font-weight:700}
       <button type="submit" class="pri" id="send">Send</button>
       <button type="button" id="stop" hidden>Stop</button>
     </form>
-    <div class="row"><button type="button" class="sm" id="clear">New chat</button><span class="hint" id="chint">Analysis only, not financial advice. Claude can draw on your chart but cannot place orders.</span></div>
+    <div class="row"><button type="button" class="sm" id="clear">New chat</button><span class="hint" id="chint">Analysis only, not financial advice. Claude can draw on your chart; any order needs your Confirm click.</span></div>
   </section>
 
   <section aria-label="Trade journal">
@@ -125,7 +128,7 @@ summary{cursor:pointer;font-weight:700}
 
     <details>
       <summary>Connect Claude to your live chart</summary>
-      <p class="hint">For the chat to read and draw on your chart, add OpenMarket as a custom connector in claude.ai: Settings → Connectors → Add custom connector. Name it <b>OpenMarket</b> and use the URL https://mcp.openmarket.xyz/, then sign in with "Read and control charts". Without it the chat and journal still work, but Claude can't see the chart.</p>
+      <p class="hint">For the chat to read and draw on your chart, add OpenMarket as a custom connector in claude.ai: Settings → Connectors → Add custom connector. Name it <b>OpenMarket</b> and use the URL https://mcp.openmarket.xyz/, then sign in with "Read, control charts and trade" so Claude can also place orders (each one waits for your Confirm click; arm "Agent trading" in your chart tab). Choose "Read and control charts" if you only want drawings. Without it the chat and journal still work, but Claude can't see the chart.</p>
     </details>
   </section>
 </main>
@@ -204,16 +207,30 @@ const TOOLS = [
   { name:"get_indicators", description:"Compute indicators for XAUUSDT perp. metrics is a list like [{metric:'ema',params:{period:50}},{metric:'rsi',params:{period:14}},{metric:'atr',params:{period:14}}]. Also price, macd, bb_upper, bb_lower, rolling_high/rolling_low (params {bars:N}), funding_rate, open_interest. interval defaults to 15m. History is 7 days, so keep long periods on short intervals.",
     inputSchema:{type:"object",properties:{interval:{type:"string"},metrics:{type:"array",items:{type:"object"}}},required:["metrics"]},
     execute: async (i, c) => trim(await om("metric_get", {selector:{exchange:"BINANCE_FUTURES", rawSymbol:"XAUUSDT", interval:String(i.interval||"15m")}, queries:(Array.isArray(i.metrics)?i.metrics:[]).slice(0,8)}, c.signal)) },
-  { name:"mark_trade", description:"Draw a long or short position box on the user's chart. Only use when the user asks to mark or draw a setup. side is long or short; prices are numbers. Returns the drawing id.",
+  { name:"chart_state", description:"Live chart state: market, interval, indicators with ids, and every drawing with its drawingId and author. Use before editing or removing drawings or indicators.",
+    execute: async (i, c) => trim(await om("chart_refresh", {}, c.signal)) },
+  { name:"mark_trade", description:"Draw a long or short position box (entry, stop, target) on the chart. Use when the user asks to mark or draw a setup.",
     inputSchema:{type:"object",properties:{side:{type:"string",enum:["long","short"]},entry:{type:"number"},stop:{type:"number"},target:{type:"number"}},required:["side","entry","stop","target"]},
     execute: async (i, c) => {
       const t0 = Math.floor(Date.now() / 900000) * 900000, t1 = t0 + 6 * 3600000;
       const r = await om("chart_drawing_add", {tool: i.side === "short" ? "ShortPosition" : "LongPosition", anchors:[{role:"entry",time:t0,price:Number(i.entry)},{role:"stop",time:t1,price:Number(i.stop)},{role:"target",time:t1,price:Number(i.target)}]}, c.signal);
       return trim(r?.applied ?? r, 2000);
     } },
-  { name:"mark_level", description:"Draw a labelled horizontal level on the user's chart (support, resistance, a key price). Only use when the user asks to mark levels.",
-    inputSchema:{type:"object",properties:{price:{type:"number"},label:{type:"string"}},required:["price"]},
-    execute: async (i, c) => trim(await om("chart_drawing_add", {tool:"HorizontalRay", anchors:[{role:"point", time: Date.now() - 12*3600000, price:Number(i.price)}], text:String(i.label||"").slice(0,80)}, c.signal), 2000) },
+  { name:"draw", description:"Draw any chart tool. tool examples: HorizontalRay or HorizontalLine (anchors [{role:'point',time,price}], text label), TrendLine or Ray ([{role:'start'},{role:'end'}]), Rectangle ([{role:'from'},{role:'to'}], a zone), FibonacciRetracement (from/to), ArrowMarkTop/ArrowMarkBottom or Callout or Note (point + text). time is epoch MILLISECONDS from candle data; boxes must span 2+ bars.",
+    inputSchema:{type:"object",properties:{tool:{type:"string"},anchors:{type:"array",items:{type:"object",properties:{role:{type:"string"},time:{type:"number"},price:{type:"number"}}}},text:{type:"string"}},required:["tool","anchors"]},
+    execute: async (i, c) => { const a = {tool:String(i.tool), anchors:(Array.isArray(i.anchors)?i.anchors:[]).slice(0,8)}; if (i.text) a.text = String(i.text).slice(0,120); const r = await om("chart_drawing_add", a, c.signal); return trim(r?.applied ?? r, 2000); } },
+  { name:"remove_drawings", description:"Remove drawings by drawingId (get ids from chart_state). Only remove what the user asked to remove.",
+    inputSchema:{type:"object",properties:{ids:{type:"array",items:{type:"string"}}},required:["ids"]},
+    execute: async (i, c) => trim(await om("chart_drawing_remove", {ids:(Array.isArray(i.ids)?i.ids:[]).map(String).slice(0,50)}, c.signal), 2000) },
+  { name:"set_interval", description:"Change the chart's candle interval: 1m,5m,15m,30m,1h,4h,1d,1w.",
+    inputSchema:{type:"object",properties:{interval:{type:"string"}},required:["interval"]},
+    execute: async (i, c) => trim(await om("chart_interval", {interval:String(i.interval)}, c.signal), 2000) },
+  { name:"add_indicator", description:"Add an indicator to the chart, e.g. indicatorType EMA with settings {period:50}, RSI, MACD, VWAP, BB, liquidations, oi, funding, vrvp.",
+    inputSchema:{type:"object",properties:{indicatorType:{type:"string"},settings:{type:"object"}},required:["indicatorType"]},
+    execute: async (i, c) => { const a = {indicatorType:String(i.indicatorType)}; if (i.settings && typeof i.settings === "object") a.settings = i.settings; return trim(await om("chart_indicator_add", a, c.signal), 2000); } },
+  { name:"remove_indicator", description:"Remove an indicator by indicatorId (from chart_state).",
+    inputSchema:{type:"object",properties:{indicatorId:{type:"string"}},required:["indicatorId"]},
+    execute: async (i, c) => trim(await om("chart_indicator_remove", {indicatorId:String(i.indicatorId)}, c.signal), 2000) },
   { name:"fill_journal_form", description:"Pre-fill the journal form with a trade so the user can review and save it. Use when you propose a concrete setup or the user asks to log a trade. Does not save anything.",
     inputSchema:{type:"object",properties:{side:{type:"string",enum:["Long","Short"]},entry:{type:"number"},stop:{type:"number"},target:{type:"number"},reason:{type:"string"}},required:["side","entry","stop","target"]},
     execute: async i => {
@@ -224,6 +241,61 @@ const TOOLS = [
     } },
 ];
 
+
+/* ---------- trading (every order needs the user's click) ---------- */
+let tradeSchemas = null; // {place, cancel} input schemas from the connector, or null if not available
+async function loadTradeSchemas(){
+  if (tradeSchemas !== null || !mcp) return tradeSchemas;
+  try { if (!wsSelected) { await om("chart_workspace_select", {workspaceId: WS}); wsSelected = true; } } catch { return null; }
+  try {
+    const [pl, cn] = await Promise.all([mcp.describeTool(SRV, "order_place"), mcp.describeTool(SRV, "order_cancel").catch(() => null)]);
+    tradeSchemas = {place: pl?.inputSchema || null, cancel: cn?.inputSchema || null, placeDesc: String(pl?.description || "").slice(0, 600)};
+  } catch (e) { tradeSchemas = e?.code === "not_in_manifest" || e?.code === "bad_request" ? {place: null, cancel: null} : null; }
+  return tradeSchemas;
+}
+function confirmCard(title, input, signal){
+  return new Promise(resolve => {
+    const box = document.createElement("div"); box.className = "msg confirm";
+    const rows = Object.entries(input).filter(([k]) => !/idempotency/i.test(k)).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</b></div>`).join("");
+    box.innerHTML = `<strong>${esc(title)}</strong><div class="kv">${rows}</div><div class="row"><button type="button" class="pri" data-ok>Confirm</button><button type="button" data-no>Cancel</button></div><div class="hint">Nothing is sent until you confirm. Expires in 2 minutes.</div>`;
+    log.append(box); log.scrollTop = log.scrollHeight;
+    let done = false;
+    const end = (ok, why) => { if (done) return; done = true; clearTimeout(tm); box.querySelectorAll("button").forEach(b => b.disabled = true); box.querySelector(".hint").textContent = ok ? "Confirmed by you." : (why || "Cancelled."); resolve(ok); };
+    box.querySelector("[data-ok]").onclick = () => end(true);
+    box.querySelector("[data-no]").onclick = () => end(false, "Cancelled by you.");
+    const tm = setTimeout(() => end(false, "Expired: not sent."), 120000);
+    signal?.addEventListener("abort", () => end(false, "Stopped: not sent."));
+  });
+}
+const idem = () => "desk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+function addIdem(schema, input){ const props = schema?.properties || {}; for (const k of Object.keys(props)) if (/idempotency/i.test(k) && input[k] == null) input[k] = idem(); return input; }
+function tradeTools(ts){
+  const reads = [
+    ["account_positions","Your open positions on the connected exchange account."],
+    ["account_orders","Your open orders on the connected exchange account."],
+    ["account_balance","Your account balance and margin."],
+    ["market_quote","Live bid/ask quote for a market on the trading account."],
+  ].map(([tool, d]) => ({ name: tool, description: d + " Pass the arguments the tool needs, e.g. symbol/exchange, or {} for none.", inputSchema:{type:"object",properties:{args:{type:"object"}}},
+    execute: async (i, c) => trim(await om(tool, (i.args && typeof i.args === "object") ? i.args : {}, c.signal)) }));
+  if (!ts?.place) return reads;
+  const out = [...reads, { name:"place_order", description:("Place a real order through the user's armed chart tab. The user must click Confirm on a card first; never claim an order was placed unless this returns a result. Use only when the user explicitly asks to trade. Pass the exact order_place arguments as `order`. " + ts.placeDesc).slice(0, 1000),
+    inputSchema:{type:"object",properties:{order:(JSON.stringify(ts.place).length < 3000 ? ts.place : {type:"object"}), summary:{type:"string"}},required:["order","summary"]},
+    execute: async (i, c) => {
+      const order = addIdem(ts.place, {...(i.order && typeof i.order === "object" ? i.order : {})});
+      const ok = await confirmCard("Place order? " + String(i.summary || "").slice(0, 160), order, c.signal);
+      if (!ok) return "The user did NOT confirm. No order was sent.";
+      return trim(await om("order_place", order, c.signal), 3000);
+    } }];
+  if (ts.cancel) out.push({ name:"cancel_order", description:"Cancel an open order (ids from account_orders). The user must confirm on a card first. Pass the exact order_cancel arguments as `args`.",
+    inputSchema:{type:"object",properties:{args:(JSON.stringify(ts.cancel).length < 2000 ? ts.cancel : {type:"object"})},required:["args"]},
+    execute: async (i, c) => {
+      const args = addIdem(ts.cancel, {...(i.args && typeof i.args === "object" ? i.args : {})});
+      if (!await confirmCard("Cancel order?", args, c.signal)) return "The user did NOT confirm. Nothing was cancelled.";
+      return trim(await om("order_cancel", args, c.signal), 3000);
+    } });
+  return out;
+}
+
 /* ---------- prompt ---------- */
 function journalBrief(){
   const rows = trades.slice(0, 20).map(t => `${t.date?.slice(0,16)||""} ${t.side} ${t.status} entry ${t.entry} stop ${t.stop} target ${t.target}${t.exit!=null?" exit "+t.exit:""}${t.r!=null?" R "+t.r.toFixed(2):""} [${t.src==="claude"?"Claude's idea":"user's idea"}]${t.why?" why: "+t.why:""}${t.fb?" FEEDBACK: "+t.fb:""}`);
@@ -231,6 +303,7 @@ function journalBrief(){
 }
 function rules(){
   const now = new Date();
+  const TRADING = tradeSchemas?.place ? "Trading is ON: place_order and cancel_order send REAL orders through the user's chart tab, but only after the user clicks Confirm on a card. Only trade when the user explicitly asks; state side, size, type, price, stop and target in `summary`; check account_positions/account_orders/market_quote first. If the result says the tab is not armed, tell the user to turn on Agent trading in their chart tab." : "Trading is OFF: you cannot place orders (the OpenMarket connector lacks trade access). If asked to trade, say they must reconnect OpenMarket with 'Read, control charts and trade' and arm Agent trading in the chart tab, and offer the exact order details to place by hand.";
   return `You are Claude, the user's trading copilot on a page called Gold desk. The user trades XAUUSDT (gold) perpetual on Binance futures and watches OpenMarket chart ${WS} (15m candles, with a 200 EMA, price-action toolkit, trend signals and key levels indicators).
 Time now: ${now.toISOString()} (user local ${now.toLocaleString()}).
 
@@ -238,8 +311,9 @@ How to work:
 - Use the tools to get live numbers before giving any view on the market. Prefer read_chart; if it fails use get_candles and get_indicators. Never invent prices.
 - Be concise and direct, like a desk partner: lead with the read, then the plan. Use short lines, no headings.
 - A trade idea always has side, entry, stop, target, R:R, the reason, and what invalidates it. Size stops with ATR and structure.
-- Only draw on the chart (mark_trade, mark_level) when the user asks to mark or draw. When you give a concrete setup, also call fill_journal_form so they can log it.
-- You cannot place orders. Remind the user briefly that this is analysis, not financial advice, only the first time you give a trade.
+- You control the chart: mark_trade, draw (levels, zones, trendlines, fibs, notes), remove_drawings, set_interval, add_indicator, remove_indicator. Use chart_state first to see what is there. Draw when the user asks to mark something; keep drawings tidy and labelled. When you give a concrete setup, also call fill_journal_form so they can log it.
+- ${TRADING}
+- Remind the user briefly that this is analysis, not financial advice, only the first time you give a trade.
 - Learn from the journal: follow the lessons and the user's feedback below, and say when a past lesson changes your call.
 
 Lessons learned from this user's journal:
@@ -258,7 +332,8 @@ async function send(text){
   $("q").value = ""; $("send").disabled = true; $("stop").hidden = false;
   const bubble = addMsg("bot", "Thinking…"); const tl = document.createElement("div"); tl.className = "tool";
   ctl = new AbortController(); let fallback = false;
-  const tools = TOOLS.map(t => ({...t, execute: async (i, c) => { tl.textContent = "Using " + t.name.replace(/_/g," ") + "…"; bubble.after(tl); try { return await t.execute(i, c); } finally { tl.textContent = ""; } }}));
+  await loadTradeSchemas();
+  const tools = [...TOOLS, ...tradeTools(tradeSchemas)].map(t => ({...t, execute: async (i, c) => { tl.textContent = "Using " + t.name.replace(/_/g," ") + "…"; bubble.after(tl); try { return await t.execute(i, c); } finally { tl.textContent = ""; } }}));
   const hist = turns.slice(-16);
   const input = [{role:"user", content: rules()}, ...(hist[0]?.role === "assistant" ? hist.slice(1) : hist)];
   try {
