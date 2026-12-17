@@ -128,14 +128,15 @@ summary{cursor:pointer;font-weight:700}
 
     <details>
       <summary>Connect Claude to your live chart</summary>
-      <p class="hint">For the chat to read and draw on your chart, add OpenMarket as a custom connector in claude.ai: Settings → Connectors → Add custom connector. Name it <b>OpenMarket</b> and use the URL https://mcp.openmarket.xyz/, then sign in with "Read, control charts and trade" so Claude can also place orders (each one waits for your Confirm click; arm "Agent trading" in your chart tab). Choose "Read and control charts" if you only want drawings. Without it the chat and journal still work, but Claude can't see the chart.</p>
+      <p class="hint">For the chat to read and draw on your chart, add OpenMarket as a custom connector in claude.ai: Settings → Connectors → Add custom connector. Name it <b>Openmarket MCP</b> (or OpenMarket) and use the URL https://mcp.openmarket.xyz/, then sign in with "Read, control charts and trade" so Claude can also place orders (each one waits for your Confirm click; arm "Agent trading" in your chart tab). Choose "Read and control charts" if you only want drawings. Without it the chat and journal still work, but Claude can't see the chart.</p>
     </details>
   </section>
 </main>
 
 <script>
 {
-const WS = "DFyDJT5h", SRV = "OpenMarket";
+const WS = "DFyDJT5h", SRV_NAMES = ["Openmarket MCP", "OpenMarket"];
+let SRV = SRV_NAMES[0];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
@@ -303,7 +304,7 @@ function journalBrief(){
 }
 function rules(){
   const now = new Date();
-  const TRADING = tradeSchemas?.place ? "Trading is ON: place_order and cancel_order send REAL orders through the user's chart tab, but only after the user clicks Confirm on a card. Only trade when the user explicitly asks; state side, size, type, price, stop and target in `summary`; check account_positions/account_orders/market_quote first. If the result says the tab is not armed, tell the user to turn on Agent trading in their chart tab." : "Trading is OFF: you cannot place orders (the OpenMarket connector lacks trade access). If asked to trade, say they must reconnect OpenMarket with 'Read, control charts and trade' and arm Agent trading in the chart tab, and offer the exact order details to place by hand.";
+  const TRADING = tradeSchemas?.place ? "Trading is ON: place_order and cancel_order send REAL orders through the user's chart tab, but only after the user clicks Confirm on a card. Only trade when the user explicitly asks; state side, size, type, price, stop and target in `summary`; check account_positions/account_orders/market_quote first. The chart is Binance futures XAUUSDT, so default to venue \"binance\" and asset \"XAUUSDT\" unless the user names another venue; size in quote (USD) mode unless told otherwise. If a result is pending_confirm or error, call account_orders before anything else and never place a duplicate. If the result says the tab is not armed, tell the user to turn on Agent trading in their chart tab." : "Trading is OFF: you cannot place orders (the OpenMarket connector lacks trade access). If asked to trade, say they must reconnect OpenMarket with 'Read, control charts and trade' and arm Agent trading in the chart tab, and offer the exact order details to place by hand.";
   return `You are Claude, the user's trading copilot on a page called Gold desk. The user trades XAUUSDT (gold) perpetual on Binance futures and watches OpenMarket chart ${WS} (15m candles, with a 200 EMA, price-action toolkit, trend signals and key levels indicators).
 Time now: ${now.toISOString()} (user local ${now.toLocaleString()}).
 
@@ -466,7 +467,9 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
   c.use("mcp").then(async m => {
     mcp = m;
     if (!m) { setChart(false, "Chart link: unavailable here"); return; }
-    try { const l = await m.listTools(SRV); const s = l?.servers?.[0];
+    try { let l = null;
+      for (const n of SRV_NAMES) { const r = await m.listTools(n).catch(() => null); if (r?.servers?.[0]?.tools?.length) { SRV = n; l = r; break; } if (!l && r?.servers?.length) l = r; }
+      const s = l?.servers?.[0]; if (s?.server) SRV = s.server;
       if (!s || (!s.tools?.length && s.authStatus !== "unknown")) setChart(false, "Chart link: add the OpenMarket connector");
       else if (s.authStatus === "needs_reauth") setChart(false, "Chart link: reconnect OpenMarket");
       else setChart(null, "Chart link: ready (connects on first ask)");
