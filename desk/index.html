@@ -222,12 +222,15 @@ const TOOLS = [
     execute: async (i, c) => trim(await om("metric_get", {selector:{exchange:"BINANCE_FUTURES", rawSymbol:"XAUUSDT", interval:String(i.interval||"15m")}, queries:(Array.isArray(i.metrics)?i.metrics:[]).slice(0,8)}, c.signal)) },
   { name:"chart_state", description:"Live chart state: market, interval, indicators with ids, and every drawing with its drawingId and author. Use before editing or removing drawings or indicators.",
     execute: async (i, c) => trim(await om("chart_refresh", {}, c.signal)) },
-  { name:"mark_trade", description:"Draw a long or short position box (entry, stop, target) on the chart. Use when the user asks to mark or draw a setup.",
+  { name:"mark_trade", description:"Draw a trade on the chart: a long or short position box (entry, stop, target with qty, P&L and R:R for $500 risk) plus a green 'TP' line and a red 'SL' line. ALWAYS call this for every trade you call out, suggest or place. Returns the drawing ids.",
     inputSchema:{type:"object",properties:{side:{type:"string",enum:["long","short"]},entry:{type:"number"},stop:{type:"number"},target:{type:"number"}},required:["side","entry","stop","target"]},
     execute: async (i, c) => {
-      const t0 = Math.floor(Date.now() / 900000) * 900000, t1 = t0 + 6 * 3600000;
-      const r = await om("chart_drawing_add", {tool: i.side === "short" ? "ShortPosition" : "LongPosition", anchors:[{role:"entry",time:t0,price:Number(i.entry)},{role:"stop",time:t1,price:Number(i.stop)},{role:"target",time:t1,price:Number(i.target)}]}, c.signal);
-      return trim(r?.applied ?? r, 2000);
+      const t0 = Math.floor(Date.now() / 900000) * 900000, t1 = t0 + 6 * 3600000, sd = i.side === "short" ? "Short" : "Long";
+      const e = Number(i.entry), st = Number(i.stop), tg = Number(i.target);
+      const pos = await om("chart_drawing_add", {tool: sd + "Position", anchors:[{role:"entry",time:t0,price:e},{role:"stop",time:t1,price:st},{role:"target",time:t1,price:tg}], style:{positionStats:["target","stop","qty","pnl","riskReward"], compactStats:false, accountSize:10000, risk:500, riskDisplayMode:"money"}}, c.signal);
+      const tp = await om("chart_drawing_add", {tool:"HorizontalRay", anchors:[{role:"point",time:t0,price:tg}], text:`${sd} TP ${tg}`, style:{color:"#0a9d58", lineWidth:2}}, c.signal);
+      const sl = await om("chart_drawing_add", {tool:"HorizontalRay", anchors:[{role:"point",time:t0,price:st}], text:`${sd} SL ${st}`, style:{color:"#e4002b", lineWidth:2}}, c.signal);
+      return trim({position: pos?.drawingId ?? pos?.applied?.drawingId, tp: tp?.drawingId ?? tp?.applied?.drawingId, sl: sl?.drawingId ?? sl?.applied?.drawingId}, 1000);
     } },
   { name:"draw", description:"Draw any chart tool. tool examples: HorizontalRay or HorizontalLine (anchors [{role:'point',time,price}], text label), TrendLine or Ray ([{role:'start'},{role:'end'}]), Rectangle ([{role:'from'},{role:'to'}], a zone), FibonacciRetracement (from/to), ArrowMarkTop/ArrowMarkBottom or Callout or Note (point + text). time is epoch MILLISECONDS from candle data; boxes must span 2+ bars.",
     inputSchema:{type:"object",properties:{tool:{type:"string"},anchors:{type:"array",items:{type:"object",properties:{role:{type:"string"},time:{type:"number"},price:{type:"number"}}}},text:{type:"string"}},required:["tool","anchors"]},
@@ -326,7 +329,7 @@ How to work:
 - Use the tools to get live numbers before giving any view on the market. Prefer read_chart; if it fails use get_candles and get_indicators. Never invent prices.
 - Be concise and direct, like a desk partner: lead with the read, then the plan. Use short lines, no headings.
 - A trade idea always has side, entry, stop, target, R:R, the reason, and what invalidates it. Size stops with ATR and structure.
-- You control the chart: mark_trade, draw (levels, zones, trendlines, fibs, notes), remove_drawings, set_interval, add_indicator, remove_indicator. Use chart_state first to see what is there. Draw when the user asks to mark something; keep drawings tidy and labelled. When you give a concrete setup, also call fill_journal_form so they can log it.
+- You control the chart: mark_trade, draw (levels, zones, trendlines, fibs, notes), remove_drawings, set_interval, add_indicator, remove_indicator. Use chart_state first to see what is there. EVERY trade you call out, suggest or place must be drawn with mark_trade (position box + green TP line + red SL line) in the same reply, without being asked. Other drawings: only when the user asks, and without text labels. When a trade is closed or cancelled, remove its drawings. When you give a concrete setup, also call fill_journal_form so they can log it.
 - ${TRADING}
 - Remind the user briefly that this is analysis, not financial advice, only the first time you give a trade.
 - Learn from the journal: follow the lessons and the user's feedback below, and say when a past lesson changes your call.
