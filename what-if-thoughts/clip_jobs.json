@@ -1,38 +1,76 @@
 {
  "1": {
-  "ref_node": "FQfgVsmHmRTnlAMdrFgB"
+  "ref_node": "FQfgVsmHmRTnlAMdrFgB",
+  "session": "I6Yv8PmaEJhGOsKpNjF6",
+  "file": "clips/scene_001.mp4"
  },
  "2": {
-  "ref_node": "y6qbd99tePvwX0K5f8M7"
+  "ref_node": "y6qbd99tePvwX0K5f8M7",
+  "session": "gvf4XuDzPqtdA7dWfTTI",
+  "file": "clips/scene_002.mp4"
  },
  "3": {
-  "ref_node": "nynNeZObz43wWz1j5edt"
+  "ref_node": "nynNeZObz43wWz1j5edt",
+  "session": "7lrvmUpMNeUx6RHikNIY",
+  "file": "clips/scene_003.mp4"
  },
  "5": {
-  "ref_node": "uiWhrqMNVniTvxrkn0iu"
+  "ref_node": "uiWhrqMNVniTvxrkn0iu",
+  "session": "pFGwRYryOPGBKowBpopU",
+  "file": "clips/scene_005.mp4"
  },
  "6": {
-  "ref_node": "aCG7frak66NdHkJZFZiD"
+  "ref_node": "aCG7frak66NdHkJZFZiD",
+  "session": "vQI2VakWRGFkdHCi4B6S",
+  "file": "clips/scene_006.mp4"
  },
  "7": {
-  "ref_node": "PgNGRiMvW0UAuJ9Z1fFy"
+  "ref_node": "PgNGRiMvW0UAuJ9Z1fFy",
+  "session": "QFFwGjXwy6SyM6sOfFQE",
+  "file": "clips/scene_007.mp4"
  },
  "8": {
-  "ref_node": "aIYIjgHOy7BdveLW0UZQ"
+  "ref_node": "aIYIjgHOy7BdveLW0UZQ",
+  "session": "iSUIORgZvhafToya7enI",
+  "file": "clips/scene_008.mp4"
  },
  "9": {
-  "ref_node": "wefA4kMAtUHNo0B3GwRI"
+  "ref_node": "wefA4kMAtUHNo0B3GwRI",
+  "session": "LEdz0p3pXIG4CroZ6l4l",
+  "file": "clips/scene_009.mp4"
  },
  "10": {
-  "ref_node": "nFpq3ROfiqrEWQzNC9bf"
+  "ref_node": "nFpq3ROfiqrEWQzNC9bf",
+  "session": "ck5iDDIw31Y7dJpccjct",
+  "file": "clips/scene_010.mp4"
  },
  "11": {
-  "ref_node": "jGc63J8rAVsgADTAAPLB"
+  "ref_node": "jGc63J8rAVsgADTAAPLB",
+  "session": "hiMLftEiDx2jFilUZFNB"
  },
  "12": {
-  "ref_node": "jqVl3HgMPfwJqhFEQemU"
+  "ref_node": "jqVl3HgMPfwJqhFEQemU",
+  "session": "36Ob6dFsOI4oyIvYt8v7"
  },
  "4": {
   "file": "clips/test_scene_02.mp4"
+ },
+ "13": {
+  "ref": "bAiAbsKURdB1HT79YanG"
+ },
+ "14": {
+  "ref": "gDX3MWJcEHfDg4MPmsEZ"
+ },
+ "15": {
+  "ref": "0u1FtmGqQEuDiqRngq55"
+ },
+ "16": {
+  "ref": "aK3YnLn8TmMPYjYJQ7bA"
+ },
+ "17": {
+  "ref": "z02E82Gleiqxx2QL43uI"
+ },
+ "18": {
+  "ref": "Has0qoQHd5rfoCtTBMSd"
  }
 }
